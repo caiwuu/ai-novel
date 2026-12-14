@@ -1268,9 +1268,16 @@ function CharacterBatchResult({
             | "villain"
             | "mystery"
             | "other",
-          intro: c.intro,
+          // tags 不能当 aliases：别名是正文里认人用的，「力大无穷」「落魄公子」成了别名，
+          // 出场统计就全乱了。外观和标签都拼进简介
+          intro: [
+            c.intro,
+            c.appearance ? `外观：${c.appearance}` : null,
+            c.tags?.length ? `标签：${c.tags.join(" / ")}` : null,
+          ]
+            .filter(Boolean)
+            .join("\n"),
           desire: c.motivation,
-          aliases: c.tags,
         });
       }
       setImported(true);
