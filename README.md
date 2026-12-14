@@ -70,7 +70,7 @@ pnpm build:shared
 # 4. 建表
 pnpm prisma:migrate
 
-# 5. 灌演示数据（local 用户 + 《星陨之时》24 章）
+# 5. 灌演示数据（local 用户 + 《星陨之时》14 章 + 角色 / 设定 / 伏笔）
 pnpm seed
 ```
 
@@ -95,8 +95,11 @@ LLM_MOCK=0
 
 `apps/worker/.env`：同上 LLM 段，另加 `WORKER_CONCURRENCY=4`、`LLM_TIMEOUT_MS=90000`。
 
-> **`LLM_MOCK=1` 时 worker 不发真实请求**，返回固定 mock JSON。
+> **`LLM_MOCK=1` 时 worker 不发真实请求**，返回 mock JSON（没有手写样例的任务按其 JSON Schema 自动合成合法数据）。
 > 调试链路时用它可以完全不花钱；要看真实生成效果就设 `0` 并填好 `LLM_API_KEY`。
+
+找回密码（仅 saas 模式）需要邮件服务：配置 `SMTP_HOST / SMTP_PORT / SMTP_SECURE / SMTP_USER / SMTP_PASS / MAIL_FROM`，
+以及重置链接用的前端地址 `APP_PUBLIC_URL`。不配时登录页会如实显示"暂不可用"；本地联调可设 `MAIL_LOG_ONLY=1` 把邮件打到 api 日志里。
 
 ---
 
@@ -112,6 +115,7 @@ LLM_MOCK=0
 | 重建演示作品 | `SEED_RESET_DEMO=1 pnpm seed`（强制换正文 + 删多余章）|
 | 数据库 GUI | `pnpm prisma:studio` |
 | 健康检查 | `curl http://localhost:4000/api/v1/health` |
+| 全量 API 冒烟 | `pnpm smoke`（先用 `LLM_MOCK=1` 起 api + worker；~200 断言，自动清理测试数据，失败时退出码非 0）|
 | 类型检查（三包） | `pnpm --filter @ai-novel/api exec tsc -p tsconfig.json --noEmit`（api / worker / ai-novel-studio 各一次） |
 | 生产构建验证 | `cd ai-novel-studio && pnpm exec next build` |
 | 单机全栈部署 | `cp deploy/env.production.example .env && docker compose -f docker-compose.prod.yml up -d --build` |

@@ -11,7 +11,8 @@
     "lint": "pnpm -r run lint",
     "seed": "pnpm --filter @ai-novel/api prisma:seed",
     "prisma:migrate": "pnpm --filter @ai-novel/api prisma:migrate",
-    "prisma:studio": "pnpm --filter @ai-novel/api prisma:studio"
+    "prisma:studio": "pnpm --filter @ai-novel/api prisma:studio",
+    "smoke": "node scripts/smoke-api.mjs"
   },
   "engines": {
     "node": ">=20",

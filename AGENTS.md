@@ -210,7 +210,7 @@ WORKER_CONCURRENCY=4
       - **SettingsMenu**：5 个 Tab（AI 模型 / 写作偏好 / 快捷键 / 外观 / 数据），AI Tab 完整接入（provider / baseUrl / apiKey 输入 + 已设置态显示 + 清除 / 模型 / 温度 slider / 最大上下文）；写作偏好 Tab 接入（章节字数 / 自动保存秒 / 字数计数模式）；外观接入主题 toggle；快捷键和数据 Tab 暂留 placeholder。每个字段失焦或选中即刻 PATCH，底部状态栏显示"保存中…/已保存 hh:mm:ss/error"
     - **后端 E2E 验证全绿**（5 格式导出 succeeded，单文件大小 5.1KB-273KB；`apiKey` 落库密文 `iv:cipher:tag` base64 三段 + 解密往返一致；通知列表 / read-all / category 筛选全 OK）
     - 已知问题（不属 M5）：`useDismissable` hook 在 mousedown 时关闭，浏览器自动化（mcp snapshot）会被误判 click outside。真人手动操作不受影响
-- [ ] M6 多租户化 + 鉴权
+- [x] M6 多租户化 + 鉴权（M6.1-M6.5 + 邮件找回密码；仅微信 OAuth 因 ICP 备案未做）
 
 ## API 速查（M3.2 新增）
 
@@ -678,7 +678,7 @@ WORKER_CONCURRENCY=4
 - 导出范围加「当前卷」（worker 的 volume scope 早已支持，前端补选项，按当前章反查 volumeId）
 - 编辑器底部状态栏加「输入速度」（滑动 60s 窗口，字/分钟，切章清零）
 
-全部批次 tsc 全绿；后端冒烟全过（move/appearances/relations/backup 377KB/卷导出/mark-used/extract_hooks/continue_variants 真 LLM）。仍未做：微信 OAuth（ICP）、邮件重置（无邮件服务）、快捷键自定义、JSON 备份导入、A.5 三幕视图。
+全部批次 tsc 全绿；后端冒烟全过（move/appearances/relations/backup 377KB/卷导出/mark-used/extract_hooks/continue_variants 真 LLM）。仍未做：微信 OAuth（ICP）、邮件重置（无邮件服务）、快捷键自定义、JSON 备份导入、A.5 三幕视图。（除微信 OAuth 外已于 2026-12-14 全部补齐，见「完善轮」一节）
 
 ### 摘要改为手动生成 + 新鲜度状态机（2026-08-30）
 
@@ -869,9 +869,9 @@ LLM 生成的章节派生信息盘点（本次统一梳理）：summary（标题
 `MaterialItem` 里那几条（七星龙渊 / 江湖客栈）是测试期建的用户级素材，与本故事无关，
 但素材库本就是跨作品的，没动。
 
-### M7 仍未做
+### M7 进阶可视化（2026-12-14 完成，见「完善轮」一节）
 
-- M7.2 节奏图谱 / 心电图 / 编年史等 L2 进阶可视化（讨论.md §11 高级看板，需引图表库）
+- 结构视图（三幕 + 关键节拍 + 张力心电图）、世界观时间线（单作品 / 跨作品），均为自绘 SVG，未引图表库
 
 ## V1 占位 / mock 清理（2026-04-30 收尾）
 
@@ -897,3 +897,50 @@ LLM 生成的章节派生信息盘点（本次统一梳理）：summary（标题
 实际效果:从 dashboard → 写作 → /compose / /characters / /world / /analyze 整条主链 0 个"M4 接入""即将上线""占位"字样;Help 菜单 3 项全部有真实交互;Settings 5 个 Tab 全部对应真功能或明确"功能开发中"占位说明。
 
 （Docker Compose 打包发布已于 2026-08-29 完成，见「生产构建与 Docker 单机部署」一节。）
+
+## 完善轮：全场景回归 + 剩余功能补齐（2026-12-14）
+
+仓库此前不是 git 仓库（`ai-novel-studio/` 里只有一个 create-next-app 的空仓库，已移到会话临时目录备份），本轮先 `git init` 提交基线，之后每块功能单独提交。
+
+### 全场景回归发现并修复的问题
+
+- **mock LLM 覆盖不全**：`LLM_MOCK=1` 下 inspire ×7 / continue_variants / extract_hooks / suggest_scenes / timeline_check 全部 `AI_OUTPUT_INVALID`（mock 按 system prompt 关键字匹配，后加的任务都落到 `{mock:true}`）。改为：没有手写样例的 JSON 任务按请求里的 json_schema 自动合成合法数据（`llm/mock.ts synthFromSchema`）。顺手修了「开场设计师」关键字把 onboarding 样例错发给 inspire_openings
+- **`/tools/:kind` 入参零校验**：body 直接 `as` 强转，畸形入参（composition 传成对象）500。新增 `tools/dto.ts`，controller 按 kind `plainToInstance + validateSync`，与全局 ValidationPipe 同口径
+- **窗口宽 < 1280px 时整个应用只占 62% 高度**：`body { zoom: 0.62 }` 也把 100vh 缩了。根容器加 `.app-root { height: calc(100vh / 0.62) }`
+- **体检报告过期无提示**：只检测"新增了章"。现在章数变少、或总字数偏离 15% 以上也提示（演示作品重建后报告还引用不存在的第 15-26 章）
+- **演示数据残留**：seed 清理加上「与正文无关的旧世界设定」和「正文换过时的旧报告 / issues」
+- **续写接在上一句后面不换段**：`createStreamingInserter.begin({ asNewParagraph })`，光标在非空段末尾时先断段；丢弃时连同断段一起撤销
+
+### 新功能
+
+- **备份导入** `POST /backup/import`（body 上限 200mb，单独挂 parser）：以副本导入——全部换新 id；章节 JSON 里 `sceneBreak.attrs.sceneId` 一并重写（Scene.id 是全局主键）；伏笔 plantedAt/resolvedAt、角色关系、场景 POV、灵感 usedInChapterIds 全部重映射；全局灵感/素材按 (kind,title,content) 去重；设置仅在当前账号没有设置时套用；回收站内容不导入。导出升到 v2（加 scenes / chapterForeshadows），导入兼容 v1。设置 → 数据 Tab 选文件 → 预览 → 导入
+- **作品永久删除** `DELETE /works/:id?hard=true`：仅限回收站内作品（否则 409 `WORK_NOT_IN_TRASH`），回收站页按钮需手输书名确认。绑定作品的灵感/素材外键 SetNull 保留为全局条目；AITask 无外键，成本统计保留
+- **世界观模板重复应用去重**：目标作品已有同分类同名条目则跳过，响应新增 `skippedTitles`
+- **字数口径 `wordCountMode` 真正生效**：枚举统一为 `cjk_strict | char`（旧 `mixed` 迁移归位）；服务端保存/场景同步按用户口径计数（`common/word-count-mode.ts`，60s 缓存）；切换口径立即重算该用户全部章节与场景；编辑器实时字数跟随（`setLiveWordCountMode`）
+- **角色弧线追踪**：`consistency_character` 同一次调用顺带输出 `arc { stage 0-4, progress, currentEmotion, recentChange }`（独立 `CharacterConsistencySchema`，world_rule 仍用原 schema），写回时记 `arcAsOfChapter`。作者在 `/characters` 弧线卡手改即置 `Character.arcEditedAt` 锁定，AI 不再覆盖；「交还 AI 跟踪」= PATCH `arcTrackedByAi: true`。写作页人物 Tab 展示「现状」
+- **大纲结构视图**（`/outline` 第 4 个视图）：三幕（按计划章数 25/50/25，恰好三卷时按卷）+ 五个关键节拍落点 + 张力心电图（每章冲突分 vs 理想张力参考线，未体检章断开不连线）
+- **世界观时间线**：`WorldEntry.timelineYear` 全链路暴露（新建也可直接设置顶/禁忌/年代）。`lib/timeline.ts` 解析自由文本年代（公元前/N 年前/中文数字/今年）。右栏「时间线」segment、`/world` 历史分类时间轴（年代/事件/涉及人物）、`/worldview` 跨作品横向时间轴（每部作品一行）。演示作品补「东跨院大火（十年前）」
+- **快捷键自定义**：`lib/shortcuts.ts` 注册中心（命令面板 ⌘K / 保存 ⌘S / 专注模式 ⌘. / 新增 AI 续写一段 ⌘J），存 `UserSettings.shortcuts`（只存与默认不同的项）+ localStorage 缓存；设置 → 快捷键 Tab 录制组合键，拒绝编辑器内置键 / 浏览器保留键 / 冲突；帮助里的速查表显示当前绑定
+- **邮件找回密码**（saas 模式）：`PasswordResetToken`（只存 sha256、30 分钟、一次性、新链接作废旧链接）；`MailService`（nodemailer，`SMTP_*`；`MAIL_LOG_ONLY=1` 本地联调）；`GET /auth/capabilities`、`POST /auth/forgot-password`（不论邮箱是否存在都 202，同邮箱 60s 冷却）、`POST /auth/reset-password`（条件更新防并发重放，成功后撤销全部会话）；登录页忘记密码表单 + `/reset-password` 页。未配 SMTP 时如实显示不可用
+
+### 新增 migration
+
+`20261214090000_word_count_mode_char`（数据归位）· `20261214114131_character_arc_tracking`（arcEditedAt / arcAsOfChapter）· `20261214115343_password_reset_tokens`
+
+### 新增错误码
+
+`BACKUP_INVALID` / `WORK_NOT_IN_TRASH` / `PASSWORD_RESET_UNAVAILABLE` / `RESET_TOKEN_INVALID`
+
+### 验证
+
+- `pnpm build:shared` + api / worker / studio 三包 tsc 全绿；`nest build` ✅；`next build` ✅（21 路由全部预渲染，含新 `/reset-password`）
+- `pnpm smoke`（`scripts/smoke-api.mjs`，mock LLM）**201 / 201** 通过，覆盖 onboarding 全流程、章节/卷/场景/修订/回收站、24 个编辑器 AI 任务 + 取消、章节级任务、全文体检、4 个工具、5 种导出、通知/设置/配额、L1 全部聚合页、搜索、备份、作品永久删除；跑完自动清理测试数据
+- 浏览器实测：创建引导 5 步 → 写作页（自动保存、续写换段、丢弃精确还原）→ 全文体检刷新 → 结构视图 / 跨作品时间轴 / 弧线卡 / 改键后新组合生效旧组合失效
+- saas 实例（独立端口 + MAIL_LOG_ONLY）实测找回密码全链路：未知邮箱同样 202、冷却 429、坏令牌/重用令牌 400、旧会话 refresh 401、旧密码 401、新密码 200
+
+### 仍未做
+
+- 微信 OAuth（需 ICP 备案）
+- 找回密码在 single 模式不适用（单机无密码）；真实 SMTP 发信未实测（本轮用 MAIL_LOG_ONLY 验证）
+- 真实 LLM 下的弧线追踪输出质量未评估（本轮全部用 mock）
+
