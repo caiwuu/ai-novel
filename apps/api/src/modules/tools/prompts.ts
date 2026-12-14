@@ -1,0 +1,501 @@
+/**
+ * Tools 模块的 4 个 prompt builder + zod schema。
+ *
+ * 设计原则：
+ * - 都用 OpenAI json_schema 强约束（提供商不支持时调用方自动 fallback 到 text + zod 校验）
+ * - 输出长度可控，免得用户等太久（Tools 是同步 API，不能像 worker 跑 30s+）
+ * - prompt 中文友好（中文创作场景），但保留 markdown / 列表结构以便 LLM 输出整齐
+ */
+import { z } from "zod";
+import type {
+  ToolCharacterBatchInput,
+  ToolInspireSeedsInput,
+  ToolOutlineGenInput,
+  ToolWorldBatchInput,
+} from "@ai-novel/shared";
+
+export interface BuiltPrompt {
+  system: string;
+  user: string;
+  schemaName: string;
+  schema: object;
+  zod: z.ZodTypeAny;
+  temperature: number;
+  maxTokens: number;
+}
+
+// =============================================================================
+// 1) inspire_seeds — 题材 / 调性 / 关键词 → 5-8 条 logline
+// =============================================================================
+
+const inspireSeedsSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        logline: z.string().min(8).max(160),
+        hero: z.string().min(8).max(160),
+        conflict: z.string().min(8).max(160),
+        tags: z.array(z.string()).min(1).max(6),
+      }),
+    )
+    .min(3)
+    .max(8),
+});
+
+const inspireSeedsJsonSchema = {
+  type: "object",
+  properties: {
+    items: {
+      type: "array",
+      minItems: 3,
+      maxItems: 8,
+      items: {
+        type: "object",
+        properties: {
+          logline: { type: "string", minLength: 8, maxLength: 160 },
+          hero: { type: "string", minLength: 8, maxLength: 160 },
+          conflict: { type: "string", minLength: 8, maxLength: 160 },
+          tags: {
+            type: "array",
+            minItems: 1,
+            maxItems: 6,
+            items: { type: "string" },
+          },
+        },
+        required: ["logline", "hero", "conflict", "tags"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["items"],
+  additionalProperties: false,
+};
+
+export function buildInspireSeeds(input: ToolInspireSeedsInput): BuiltPrompt {
+  const count = clamp(input.count ?? 5, 3, 8);
+  const genre = input.genre?.trim() || "（用户未指定，请你给出适合中文网文的题材）";
+  const tone = input.tone?.trim() || "（任意，请自行多样化）";
+  // 防御：API 直调时 keywords 可能传成逗号分隔字符串，宽容归一而不是 500
+  const kwList = Array.isArray(input.keywords)
+    ? input.keywords
+    : typeof input.keywords === "string"
+      ? String(input.keywords).split(/[,，、\s]+/).filter(Boolean)
+      : [];
+  const kw = kwList.length > 0 ? kwList.join(" / ") : "（无）";
+
+  const system = `你是中文网文领域的"故事种子工程师"。你的任务是基于题材 / 调性 / 关键词生成可直接打动读者的 logline。
+
+要求：
+1. 每条 logline ≤ 40 字，一句话同时讲清三件事：主角想要什么 + 谁/什么挡着 + 失败会失去什么。
+   三件事缺一条就不合格。不要写成"讲述了一个关于成长与友情的故事"这类简介腔。
+2. logline 里要有一个**具体的反常设定**（一个身份、一件事、一条规矩），
+   而不是靠形容词营造气氛。读者要能立刻想象出画面。
+3. hero 字段：主角的"反差钩子"，例如"懦弱书生其实是百年前阵亡战神"。
+   反差要与冲突相关，不要为反差而反差。
+4. conflict 字段：一句话写核心冲突，必须有明确的对抗对象（人、组织、规则或他自己）。
+5. tags 字段：3-5 个风格标签，便于读者快速判断。
+6. 多样性：${count} 条之间在这四个维度上要明显不同——
+   主角处境（占优 / 弱势 / 被困）、对手类型（人 / 制度 / 自己 / 时间）、
+   叙事时态（当下 / 复仇往事 / 倒计时）、情绪基调（爽 / 虐 / 悬 / 谐）。
+   不要全是"少年成长"或"重生复仇"。
+7. 避开已经烂大街的组合（星辰大陆、九品修真、龙傲天打脸、天降系统、废柴逆袭），
+   在题材内找没被写滥的切口。
+
+仅输出 JSON，不要解释、不要 markdown。`;
+
+  const user = `题材：${genre}
+调性：${tone}
+关键词：${kw}
+请生成 ${count} 条 logline。`;
+
+  return {
+    system,
+    user,
+    schemaName: "InspireSeedsOutput",
+    schema: inspireSeedsJsonSchema,
+    zod: inspireSeedsSchema,
+    temperature: 0.85,
+    maxTokens: 1500,
+  };
+}
+
+// =============================================================================
+// 2) outline_gen — 基于作品五字段 → 多卷多章大纲
+// =============================================================================
+
+interface OutlineContext {
+  workTitle: string;
+  workGenre: string | null;
+  workStyle: string | null;
+  coreDesire: string | null;
+  coreObstacle: string | null;
+  coreFlaw: string | null;
+  coreConflict: string | null;
+  coreCost: string | null;
+  /** 已存在的章节（可选，作为衔接前提） */
+  existingChapters: Array<{ number: number; title: string }>;
+}
+
+const outlineGenSchema = z.object({
+  volumes: z
+    .array(
+      z.object({
+        number: z.number().int().min(1).max(10),
+        title: z.string().min(2).max(40),
+        positioning: z.string().min(1).max(300),
+        chapters: z
+          .array(
+            z.object({
+              number: z.number().int().min(1).max(200),
+              title: z.string().min(2).max(40),
+              logline: z.string().min(1).max(200),
+              conflict: z.string().min(1).max(120),
+            }),
+          )
+          .min(3)
+          .max(40),
+      }),
+    )
+    .min(1)
+    .max(3),
+});
+
+const outlineGenJsonSchema = {
+  type: "object",
+  properties: {
+    volumes: {
+      type: "array",
+      minItems: 1,
+      maxItems: 3,
+      items: {
+        type: "object",
+        properties: {
+          number: { type: "integer", minimum: 1, maximum: 10 },
+          title: { type: "string", minLength: 2, maxLength: 40 },
+          positioning: { type: "string", minLength: 1, maxLength: 300 },
+          chapters: {
+            type: "array",
+            minItems: 3,
+            maxItems: 40,
+            items: {
+              type: "object",
+              properties: {
+                number: { type: "integer", minimum: 1, maximum: 200 },
+                title: { type: "string", minLength: 2, maxLength: 40 },
+                logline: { type: "string", minLength: 1, maxLength: 200 },
+                conflict: { type: "string", minLength: 1, maxLength: 120 },
+              },
+              required: ["number", "title", "logline", "conflict"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["number", "title", "positioning", "chapters"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["volumes"],
+  additionalProperties: false,
+};
+
+export function buildOutlineGen(
+  input: ToolOutlineGenInput,
+  ctx: OutlineContext,
+): BuiltPrompt {
+  const volCount = clamp(input.volumeCount ?? 1, 1, 3);
+  const chPerVol = clamp(input.chaptersPerVolume ?? 10, 3, 30);
+  const totalCh = volCount * chPerVol;
+
+  const existingNote =
+    ctx.existingChapters.length > 0
+      ? `\n现有章节（请从第 ${ctx.existingChapters.length + 1} 章开始续写）：\n${ctx.existingChapters
+          .slice(-5)
+          .map((c) => `  ${c.number}. ${c.title}`)
+          .join("\n")}`
+      : "";
+
+  const system = `你是中文网文资深策划，擅长把作品的"故事内核"展开成可执行的 N 卷 M 章大纲。
+
+结构要求：
+1. 三幕：开局抓人 → 中段连续打脸 / 升级 / 转折 → 终局收束（每卷自成节拍）。
+2. 章与章之间是**因果链**，不是流水账：后一章发生的事，起因要能在前一章找到。
+   禁止用"与此同时""数日之后"这类时间推进来串场。
+3. 每章只处理一件主事，不要一章塞三条线。
+4. 节奏：每 3-5 章一个小爆点，每卷末必有一个不可逆的大转折（有人死 / 身份暴露 / 关系破裂）。
+5. 主角要在大约每 3 章做出一次主动选择，且一次比一次代价大；不要让他一路被动挨打。
+
+字段要求：
+6. logline 必须包含三段："主角做了什么 + 遇到什么阻力 + 章末停在哪个悬念"。
+   写具体事件，不要写"实力继续提升""感情逐渐升温"这种进度条。
+7. conflict 写"本章主要对抗对象"，可以是人 / 势力 / 心魔 / 自然，要具体到名字或身份。
+8. 章节标题 ≤ 12 字，要有戏感（不要"第一章""新的开始"这种功能名），不用生僻字。
+9. 卷标题 ≤ 12 字，紧扣本卷戏剧重心，不写"上卷 / 第一部"这类无信息词。
+
+一致性要求：
+10. 紧贴用户给出的"主角欲望 / 阻碍 / 缺陷 / 核心冲突 / 失败代价"，不要另起炉灶塞新设定。
+11. 如果下方列出了现有章节，新大纲必须承接它们的既有状态，不要重复已经发生过的事。
+12. 章节 number 从 ${ctx.existingChapters.length + 1} 开始连续递增，不许跳号或重号。
+
+输出结构（**即使只生成 1 卷，也必须包在 volumes 数组里**，不要把章节直接放在根级）：
+{
+  "volumes": [
+    {
+      "number": 1,
+      "title": "卷标题",
+      "positioning": "本卷定位",
+      "chapters": [
+        { "number": ${ctx.existingChapters.length + 1}, "title": "章标题", "logline": "…", "conflict": "…" }
+      ]
+    }
+  ]
+}
+
+仅输出 JSON。`;
+
+  const fields = [
+    `作品：${ctx.workTitle}`,
+    ctx.workGenre ? `题材：${ctx.workGenre}` : null,
+    ctx.workStyle ? `风格：${ctx.workStyle}` : null,
+    ctx.coreDesire ? `主角欲望：${ctx.coreDesire}` : null,
+    ctx.coreObstacle ? `外部阻碍：${ctx.coreObstacle}` : null,
+    ctx.coreFlaw ? `内心缺陷：${ctx.coreFlaw}` : null,
+    ctx.coreConflict ? `核心冲突：${ctx.coreConflict}` : null,
+    ctx.coreCost ? `失败代价：${ctx.coreCost}` : null,
+  ].filter(Boolean) as string[];
+
+  const user = `${fields.join("\n")}${existingNote}
+
+${input.hint ? `用户附加指引：${input.hint}\n` : ""}
+请生成 ${volCount} 卷，每卷 ${chPerVol} 章（共 ${totalCh} 章）的大纲。`;
+
+  return {
+    system,
+    user,
+    schemaName: "OutlineGenOutput",
+    schema: outlineGenJsonSchema,
+    zod: outlineGenSchema,
+    temperature: 0.7,
+    // 每章要写 title + logline（三段式）+ conflict，实测约 150-160 tokens/章。
+    // 旧的 100 tokens/章 在 10 章时就用掉 90% 预算，章数一多必被 finish_reason=length 截断。
+    maxTokens: Math.min(8000, totalCh * 160 + 1200),
+  };
+}
+
+// =============================================================================
+// 3) world_batch — 题材 + 主题 → 8-12 条世界规则
+// =============================================================================
+
+const worldBatchSchema = z.object({
+  rules: z
+    .array(
+      z.object({
+        title: z.string().min(2).max(40),
+        category: z.enum(["power", "race", "geo", "rule", "history"]),
+        summary: z.string().min(8).max(160),
+        desc: z.string().min(20).max(800),
+      }),
+    )
+    .min(4)
+    .max(12),
+});
+
+const worldBatchJsonSchema = {
+  type: "object",
+  properties: {
+    rules: {
+      type: "array",
+      minItems: 4,
+      maxItems: 12,
+      items: {
+        type: "object",
+        properties: {
+          title: { type: "string", minLength: 2, maxLength: 40 },
+          category: {
+            type: "string",
+            enum: ["power", "race", "geo", "rule", "history"],
+          },
+          summary: { type: "string", minLength: 8, maxLength: 160 },
+          desc: { type: "string", minLength: 20, maxLength: 800 },
+        },
+        required: ["title", "category", "summary", "desc"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["rules"],
+  additionalProperties: false,
+};
+
+export function buildWorldBatch(input: ToolWorldBatchInput): BuiltPrompt {
+  const count = clamp(input.count ?? 8, 4, 12);
+  const cats =
+    input.categories && input.categories.length > 0
+      ? input.categories.join(" / ")
+      : "power / race / geo / rule / history（请均衡分布）";
+
+  const system = `你是中文奇幻 / 武侠 / 科幻世界观设计师，擅长在 30 分钟内为一本网文搭好骨架。
+分类：
+- power: 力量体系（修真品阶 / 异能等级 / 科技分级）
+- race: 种族 / 阵营
+- geo: 地理 / 势力 / 城邦
+- rule: 江湖规矩 / 禁忌 / 律法
+- history: 历史事件 / 传说 / 远古秘辛
+
+判断标准：一条规则值不值得写，只看它**会不会逼角色做出艰难的选择**。
+只解释世界怎么运转、却不制造两难的规则（"大陆分为四国""修为分九个境界"）一律不要。
+
+要求：
+1. 每条规则的 title 要像书里的行话（"血誓不离 / 三大剧门 / 镌名秘术"），
+   不要写成说明书条目（"魔法系统""等级设定"）。
+2. summary：一句话讲明白这条规则在故事里造成什么麻烦，且这句话要能被角色在对话里说出口。
+3. desc：100-200 字，必须齐三件事——
+   约束（它禁止或强制什么）+ 代价（违反或使用它要付出什么具体且不可逆的东西）
+   + 缺口（什么条件下能绕过；缺口是剧情入口，没有缺口的规则是死规则）。
+   有余力再补一句它为什么存在的历史钩子。
+4. ${count} 条要能彼此咬合：一条的缺口正好是另一条的代价，power 用到 race，rule 引用 history。
+   不要写成互不相干的 ${count} 个条目。
+5. 不要照搬已有作品（修真九品 / 学院分院制 / 查克拉 / 原力等），换个组合。
+6. 规则要与题材相符：古代背景不出现现代科技概念，科幻背景不用玄学措辞。
+仅输出 JSON。`;
+
+  const user = `题材：${input.genre?.trim() || "（任意）"}
+主题：${input.theme?.trim() || "（任意）"}
+覆盖分类：${cats}
+请生成 ${count} 条规则。`;
+
+  return {
+    system,
+    user,
+    schemaName: "WorldBatchOutput",
+    schema: worldBatchJsonSchema,
+    zod: worldBatchSchema,
+    temperature: 0.75,
+    maxTokens: 4000,
+  };
+}
+
+// =============================================================================
+// 4) character_batch — 题材 + 提示 + 角色坐标 → N 个角色
+// =============================================================================
+
+const characterBatchSchema = z.object({
+  characters: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(20),
+        roleType: z.enum(["hero", "heroine", "villain", "ally", "mystery", "other"]),
+        intro: z.string().min(8).max(160),
+        motivation: z.string().min(8).max(160),
+        appearance: z.string().min(8).max(160),
+        tags: z.array(z.string()).min(1).max(6),
+      }),
+    )
+    // 上限与 UI「角色坐标」保持一致（6 类 × 单格 ≤6，service 端总数 cap 20）
+    .min(1)
+    .max(20),
+});
+
+const characterBatchJsonSchema = {
+  type: "object",
+  properties: {
+    characters: {
+      type: "array",
+      minItems: 1,
+      maxItems: 20,
+      items: {
+        type: "object",
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 20 },
+          roleType: {
+            type: "string",
+            enum: ["hero", "heroine", "villain", "ally", "mystery", "other"],
+          },
+          intro: { type: "string", minLength: 8, maxLength: 160 },
+          motivation: { type: "string", minLength: 8, maxLength: 160 },
+          appearance: { type: "string", minLength: 8, maxLength: 160 },
+          tags: {
+            type: "array",
+            minItems: 1,
+            maxItems: 6,
+            items: { type: "string" },
+          },
+        },
+        required: [
+          "name",
+          "roleType",
+          "intro",
+          "motivation",
+          "appearance",
+          "tags",
+        ],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["characters"],
+  additionalProperties: false,
+};
+
+export function buildCharacterBatch(
+  input: ToolCharacterBatchInput,
+): BuiltPrompt {
+  const composition =
+    input.composition && input.composition.length > 0
+      ? input.composition
+      : ([
+          { roleType: "hero", count: 1 },
+          { roleType: "villain", count: 1 },
+          { roleType: "ally", count: 2 },
+          { roleType: "other", count: 2 },
+        ] as ToolCharacterBatchInput["composition"]);
+
+  const total = (composition ?? []).reduce(
+    (sum, c) => sum + clamp(c.count, 0, 6),
+    0,
+  );
+  const compStr = (composition ?? [])
+    .map((c) => `${c.roleType} × ${clamp(c.count, 0, 6)}`)
+    .join(" / ");
+
+  const system = `你是中文网文角色卡设计师。你的任务是按"角色坐标分布"批量生成角色卡。
+
+字段要求：
+1. name：2-3 字中文，名字气质要随题材走（古风用雅字，现代用常见姓名，科幻可带代号感），
+   避免"小明 / 张三"这类占位名，避免生僻字，${total} 个角色不要都用同一个姓。
+2. intro：30-50 字，讲清"身份 + 出身 + 他现在的处境"，处境比标签更重要。
+3. motivation：30-50 字，讲"想要什么 + 为什么非要不可"。
+   必须能推动行动，"想变强""想活下去"这类空愿望不合格，要有具体对象和时限感。
+4. appearance：30-50 字写 2-3 个可辨识特征，其中一个要与他的经历有关
+   （"右手虎口一层旧茧"胜过"面容俊美"）。不要通用美貌描述。
+5. tags：3-5 个性格 / 设定关键词，写名词或短语，不要形容词堆砌。
+6. roleType 必须严格按用户给的坐标，数量不能多不能少。
+
+群像要求：
+7. 这 ${total} 个角色是一张关系网，不是 ${total} 份独立简历：
+   写的时候要让他们的目标互相牵扯——至少两组角色想要的东西是互斥的。
+8. 盟友也要有和主角冲突的理由；反派要有一条自己说得通的道理，不要"为恶而恶"。
+9. 主角 (hero) 必须带一个会实际拖累他的缺陷，不是"太善良"这种假缺陷。
+10. 角色之间不要功能重复（两个信息源、两个打手），每个人在结构上解决不同的问题。
+仅输出 JSON。`;
+
+  const user = `题材：${input.genre?.trim() || "（任意）"}
+${input.hint ? `附加提示：${input.hint}\n` : ""}角色坐标：${compStr}（共 ${total} 个）
+请生成 ${total} 个角色，roleType 严格按上述坐标。`;
+
+  return {
+    system,
+    user,
+    schemaName: "CharacterBatchOutput",
+    schema: characterBatchJsonSchema,
+    zod: characterBatchSchema,
+    temperature: 0.8,
+    // 20 个角色 × ~150 token/卡 + JSON 结构开销
+    maxTokens: 6000,
+  };
+}
+
+// =============================================================================
+function clamp(n: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, n));
+}

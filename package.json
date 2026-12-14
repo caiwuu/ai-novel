@@ -1,0 +1,21 @@
+{
+  "name": "ai-novel",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev:web": "pnpm --filter ai-novel-studio dev",
+    "dev:api": "pnpm --filter @ai-novel/api start:dev",
+    "dev": "pnpm -r --parallel run dev",
+    "build": "pnpm --filter @ai-novel/shared build && pnpm -r --filter '!@ai-novel/shared' run build",
+    "build:shared": "pnpm --filter @ai-novel/shared build",
+    "lint": "pnpm -r run lint",
+    "seed": "pnpm --filter @ai-novel/api prisma:seed",
+    "prisma:migrate": "pnpm --filter @ai-novel/api prisma:migrate",
+    "prisma:studio": "pnpm --filter @ai-novel/api prisma:studio"
+  },
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=8"
+  },
+  "packageManager": "pnpm@8.15.4"
+}

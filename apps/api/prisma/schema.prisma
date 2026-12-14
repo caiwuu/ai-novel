@@ -1,0 +1,752 @@
+// AI 小说工坊 — 数据模型
+// 与「讨论.md §1 数据模型」对齐；含 D1-D11 已敲定字段。
+// 关键约定：
+// 1) 所有业务表都有 userId（D9）。单机模式 userId='local'。
+// 2) 章节正文存 ProseMirror JSON（D1）。
+// 3) 章节状态拆为 status + flags（D2）。
+// 4) 创建引导走草稿表（D10）。
+// 5) 封面色板与图标后端控制（D11）。
+
+generator client {
+  provider = "prisma-client-js"
+  // native = 本机 dev；后两个 = Docker 部署（bookworm-slim，arm64 与 x64 双架构）
+  binaryTargets = ["native", "linux-arm64-openssl-3.0.x", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =============================================================================
+// 1.8 用户 / 鉴权 / 桌面台面
+// =============================================================================
+
+model User {
+  id              String    @id // ULID
+  email           String    @unique
+  emailVerifiedAt DateTime?
+  passwordHash    String?
+  displayName     String?
+  avatarUrl       String?
+  plan            String    @default("free") // free | pro | team
+  isSuspended     Boolean   @default(false)
+  lastSeenAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  accounts     Account[]
+  sessions     Session[]
+  works        Work[]
+  characters   Character[]
+  worldEntries WorldEntry[]
+  worldTemplates WorldTemplate[]
+  inspirations InspirationItem[]
+  materials    MaterialItem[]
+  foreshadows  Foreshadow[]
+  aiTasks      AITask[]
+  notifications Notification[]
+  settings     UserSettings?
+  usageDaily   UsageDaily[]
+  onboarding   WorkOnboarding[]
+  exports      ExportTask[]
+  quotas       UserQuota[]
+}
+
+model Account {
+  id           String    @id
+  userId       String
+  provider     String // "google" | "github" | "wechat" | "credentials"
+  providerId   String
+  accessToken  String?
+  refreshToken String?
+  expiresAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerId])
+  @@index([userId])
+}
+
+model Session {
+  id          String    @id
+  userId      String
+  refreshHash String
+  userAgent   String?
+  ip          String?
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model UsageDaily {
+  userId        String
+  day           String // YYYY-MM-DD UTC+8
+  wordsWritten  Int    @default(0)
+  minutesActive Int    @default(0)
+  aiCalls       Int    @default(0)
+  chaptersDone  Int    @default(0)
+  hourly        Json // [{h:0,w:0}, ...] 用于 sparkline
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+}
+
+/// §10.5 / D9 配额计量表（M6.3）
+///
+/// 设计要点：
+///   - 一行 = 一个 (用户, 时间桶) 的累计；时间桶用字符串方便分日 / 分月
+///     · period="day"  → bucket="2026-04-29"（UTC+8）
+///     · period="month"→ bucket="2026-04"
+///   - aiCalls 按 category 分桶存进 byCategory(JSON)，避免给每个 category 都加列
+///   - costMicroUsd 是该桶的累计 micro USD（由 worker 在 task succeeded 后累加）
+///   - 软限：达到阈值返 QUOTA_EXCEEDED，不删除已花的钱；阈值随 plan 变（默认值见 quota.service.ts）
+///   - 不存历史明细：要查"哪个任务花了多少"看 AITask.costMicroUsd 即可
+model UserQuota {
+  userId       String
+  period       String // "day" | "month"
+  bucket       String // day: "2026-04-29" / month: "2026-04"
+  aiCalls      Int    @default(0) // 该桶内成功的 AI 调用数（不计 failed/cancelled）
+  byCategory   Json   @default("{}") // { onboarding: 5, polish: 12, ... } 分类计数
+  costMicroUsd BigInt @default(0) // 该桶累计 micro USD
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, period, bucket])
+  @@index([userId, period])
+}
+
+model UserSettings {
+  userId           String @id
+  // 写作偏好
+  // autoSaveInterval 语义 = "停笔多久后保存"（防抖秒数），取值 1-10
+  autoSaveInterval Int    @default(2)
+  wordCountMode    String @default("cjk_strict")
+  // AI 上下文：续写/改写时带几章前文摘要。-1 = 从当前章一路带到第 1 章，0 = 不带。
+  // 实际条数仍受 ContextBuilder 字符预算约束，超出时保留最近的若干章。
+  contextPrevChapters Int @default(3)
+  // AI 采样参数。
+  // temperature 存的是**偏移量**而非绝对值：各任务的基准温度是刻意分档的
+  // （体检 0.2 求准确、金句 0.95 求发散），一个全局绝对值会把分析类任务毁掉。
+  // 偏移只叠加到创作类任务上，分析类任务永远用 builder 的基准温度。
+  aiTemperatureOffset Float  @default(0)
+  aiTopP              Float? // null = 不传该参数，由服务端默认
+  aiFrequencyPenalty  Float  @default(0)
+  aiPresencePenalty   Float  @default(0)
+  // 外观
+  themeMode            String   @default("light")
+  // 快捷键
+  shortcuts            Json?
+  updatedAt            DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// =============================================================================
+// 1.1 作品 / 卷 / 章节
+// =============================================================================
+
+model Work {
+  id           String    @id
+  userId       String
+  title        String
+  genre        String? // "xuanhuan" | "scifi" | ...
+  style        String? // "classic" | "literary" | ...
+  targetWords  Int?
+  startedAt    DateTime  @default(now())
+  // 故事内核 五字段
+  coreDesire   String?
+  coreObstacle String?
+  coreFlaw     String?
+  coreConflict String?
+  coreCost     String?
+  // 视觉（D11 后端控制）
+  coverColor   String // 8 色板 hex
+  coverIcon    String // mountain | volcano | ...
+  // 标签（除 genre 外的补充标签）
+  tags         String[] @default([])
+  status       String   @default("writing") // writing | paused | done
+  // 软删
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  volumes     Volume[]
+  chapters    Chapter[]
+  characters  Character[]
+  relations   CharacterRelation[]
+  worldEntries WorldEntry[]
+  foreshadows Foreshadow[]
+  reports     AnalysisReport[]
+  consistency ConsistencyIssue[]
+  exports     ExportTask[]
+  inspirations InspirationItem[]
+  materials    MaterialItem[]
+
+  @@index([userId, deletedAt])
+  @@index([userId, updatedAt])
+}
+
+model Volume {
+  id             String    @id
+  workId         String
+  title          String
+  subtitle       String?
+  description    String?
+  order          Int
+  targetChapters Int?
+  deletedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  work     Work      @relation(fields: [workId], references: [id], onDelete: Cascade)
+  chapters Chapter[]
+
+  @@index([workId, order])
+  @@index([workId, deletedAt])
+}
+
+model Chapter {
+  id              String   @id
+  workId          String
+  volumeId        String
+  order           Int
+  number          Int
+  title           String
+  // D2: status + flags 拆分
+  status          String   @default("draft") // planned | draft | writing | done
+  flags           String[] @default([]) // warn | fire
+  goal            String?
+  // 正文（D1: ProseMirror JSON）
+  contentJson     Json?
+  plainText       String?
+  wordCount       Int      @default(0)
+  // 体检派生
+  conflictScore   Int?
+  // 爽点"次数"（chapter_check 的 excitementCount，0-20），不是 0-10 的强度
+  excitementCount Int?
+  pacingLabel     String?
+  // 对话占比。由代码从 plainText 精确统计（引号内字符数 / 总字符数），不是 LLM 估的——
+  // 这是个可算的量，而且体检常以 digest 为输入，digest 里根本没有对话原文。
+  dialogRatio     Float?
+  // 本章目标达成度：yes | partial | no。这个确实需要判断，仍由 LLM 给。
+  goalDelivered   String?
+  // 摘要（D4：用户可见可改）
+  summary         String?
+  summaryEditedAt DateTime?
+  summaryHash     String?  // summary 生成时的 contentHash，与当前 contentHash 不等表示已过期
+  // M3 §17.2：digest（≤500 字结构化）+ contentHash（失效追踪）+ 版本号
+  digest          String?
+  digestEditedAt  DateTime?
+  digestHash      String?  // digest 生成时的 contentHash
+  contentHash     String?  // sha256(plainText).slice(0,16)
+  digestVersion   Int      @default(0)
+  // chapter_digest 的结构化产物。此前 LLM 生成了却被丢弃，只留 digest 正文，
+  // 导致「场景 / 地点轨迹」和「已发生的节拍」无法进入续写上下文。
+  scenes          String[] @default([]) // 每项一句「在哪 / 谁在 / 干什么」，按正文顺序
+  beats           Json?    // [{ type: plant|resolve|climax|turn, desc }]
+  // M4 §18.2：单章体检快照
+  analyzedAt      DateTime?
+  analyzedHash    String?  // chapter_check 那一刻的 contentHash；与当前 contentHash 不等就要重检
+  // 乐观锁（D8 弱协作 / OT 预留）
+  version         Int      @default(1)
+  // 软删
+  deletedAt       DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  work             Work                  @relation(fields: [workId], references: [id], onDelete: Cascade)
+  volume           Volume                @relation(fields: [volumeId], references: [id], onDelete: Cascade)
+  appearances      CharacterAppearance[]
+  worldRelations   WorldEntryChapter[]
+  foreshadowLinks  ChapterForeshadow[]
+  revisions        ChapterRevision[]
+  scenes_          Scene[]
+
+  @@index([workId, volumeId, order])
+  @@index([workId, deletedAt])
+}
+
+// =============================================================================
+// 1.2 角色 / 关系
+// =============================================================================
+
+model Character {
+  id          String   @id
+  workId      String
+  userId      String // 冗余便于跨作品聚合（人物库 L1）
+  name        String
+  aliases     String[] @default([])
+  roleType    String // hero | heroine | villain | ally | mystery | other
+  age         Int?
+  intro       String?
+  desire      String?
+  flaw        String?
+  arc         String?
+  arcStage    Int      @default(0)
+  arcProgress Int      @default(0)
+  avatarUrl   String?
+  gradient    String? // 卡片渐变（前端展示）
+  tagColor    String?
+  currentEmotion String?
+  recentChange   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  work        Work                  @relation(fields: [workId], references: [id], onDelete: Cascade)
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fromRels    CharacterRelation[]   @relation("RelFrom")
+  toRels      CharacterRelation[]   @relation("RelTo")
+  appearances CharacterAppearance[]
+
+  @@index([workId])
+  @@index([userId])
+}
+
+// 场景 —— 小说真正的最小叙事单位。
+//
+// 判定标准：地点、时间、视角人物三者任一切换就是换场。一章通常 1-4 场。
+// 此前系统里"章"是最小单位，导致：一条 goal 要承载好几场戏、冲突分只能给全章
+// 一个平均值（对改稿毫无指导）、想把某一场挪到下一章只能手动剪贴。
+//
+// 与正文的绑定方式：正文里插 `sceneBreak` 节点，节点 attrs.sceneId 就是这里的 id。
+// **contentJson 是唯一真相**，Scene 行是保存时从文档派生出来的索引 + 元信息旁挂。
+// 所以边界永远不会漂——用户在正文里怎么打字，分隔节点都跟着文档走。
+//
+// 没有任何 sceneBreak 的章 = 单场，id 用 `${chapterId}__lead`（存量章无需迁移）。
+model Scene {
+  id             String  @id
+  chapterId      String
+  workId         String
+  userId         String
+  // 章内顺序，0 开始；由保存时按文档顺序重算
+  order          Int
+  title          String?
+  // 视角人物。POV 挂在场而不是章：一章双线叙事在章级表达不了
+  povCharacterId String?
+  location       String?
+  // 故事内时间（自由文本，如"次日清晨"/"三年后"），用于跨章时间连续性
+  storyTime      String?
+  goal           String?
+  outcome        String?
+  // 以下由保存时从文档派生
+  wordCount      Int     @default(0)
+  plainText      String?
+  // 派生指标按场算，才能说清"第 2 场对峙拖沓"而不是"本章节奏偏慢"
+  conflictScore   Int?
+  excitementCount Int?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  chapter Chapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+
+  @@index([chapterId, order])
+  @@index([workId])
+}
+
+// 章节版本快照。
+//
+// 写小说的工作量大头在改稿，而 AI 润色 / 改写是把整段甚至整章直接覆盖掉的：
+// polish_full 按 1.5-2.5 倍重写，流式插入过程还会把撤销栈冲得很深，
+// 作者发现「不如原稿」时基本回不去。这张表就是那张安全网。
+//
+// 保留策略见 revisions.service：每章按 KEEP_PER_CHAPTER 滚动裁剪，
+// 手动存档（reason=manual）永不自动清理。
+model ChapterRevision {
+  id          String   @id
+  chapterId   String
+  workId      String
+  userId      String
+  // manual=用户主动存档 / pre_ai=AI 改写前自动存 / pre_restore=恢复别的版本前存当前
+  reason      String
+  // pre_ai 时记 taskType，便于在列表里说清"这一版是被什么动作覆盖前的样子"
+  note        String?
+  contentJson Json?
+  plainText   String?
+  wordCount   Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  chapter Chapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+
+  @@index([chapterId, createdAt])
+  @@index([workId])
+}
+
+model CharacterRelation {
+  id      String  @id
+  workId  String
+  fromId  String
+  toId    String
+  type    String
+  visible Boolean @default(true)
+  note    String?
+  createdAt DateTime @default(now())
+
+  work Work      @relation(fields: [workId], references: [id], onDelete: Cascade)
+  from Character @relation("RelFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to   Character @relation("RelTo", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@index([workId])
+}
+
+model CharacterAppearance {
+  characterId String
+  chapterId   String
+  count       Int
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  chapter   Chapter   @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+
+  @@id([characterId, chapterId])
+  @@index([chapterId])
+  @@index([characterId])
+}
+
+// =============================================================================
+// 1.3 世界观 / 伏笔 / 时间线
+// =============================================================================
+
+model WorldEntry {
+  id            String   @id
+  workId        String
+  userId        String // 冗余便于跨作品聚合（设定库 L1）
+  category      String // power | race | geo | rule | history
+  title         String
+  summary       String?
+  desc          String?
+  rules         String[] @default([])
+  pinned        Boolean  @default(false)
+  forbidden     Boolean  @default(false)
+  timelineYear  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  work     Work                @relation(fields: [workId], references: [id], onDelete: Cascade)
+  user     User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chapters WorldEntryChapter[]
+
+  @@index([workId, category])
+  @@index([userId])
+}
+
+model WorldEntryChapter {
+  entryId   String
+  chapterId String
+  source    String // manual | ai_extracted
+
+  entry   WorldEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  chapter Chapter    @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+
+  @@id([entryId, chapterId])
+}
+
+// §C.4 / M7.1.4 跨作品世界观模板
+//
+// 用途：用户把"力量体系 / 地理 / 规则"等可复用的设定打包成模板，
+// 在新作品 onboarding 或 L2 一键 apply（批量复制 entryIds 引用的
+// WorldEntry 到目标作品的 WorldEntry 表）。
+//
+// 设计要点：
+// - 不直接共享 WorldEntry：每个作品需要独立可改的副本，避免改 A 影响 B
+// - entryIds 存的是"模板创建时引用的源 WorldEntry id"快照，apply 时按当前
+//   状态拷贝；如果源 entry 被删，apply 时跳过该项
+// - category 用于分类展示（power / race / geo / rule / history）
+model WorldTemplate {
+  id          String   @id // ULID
+  userId      String
+  name        String
+  description String?
+  category    String // power | race | geo | rule | history
+  // 引用的源 WorldEntry id 列表（应该都属于当前 user）
+  entryIds    String[] @default([])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, category])
+}
+
+// §C.7 / M7.2.1 灵感库（跨作品收藏的 AI 灵感片段）
+//
+// 用途：用户从 AI inspire_* 任务的候选弹层中"收藏"喜欢的开场 / 突发事件
+// / 反派 / 金句等到全局灵感库；写作时一键插入光标处。也支持手动添加。
+//
+// 设计要点：
+// - 跨作品归档：workId 可空（全局通用灵感）或绑定具体作品（仅该作品可见）
+// - kind 7 选：opening / event / villain / supporting / punchline / twist / custom
+// - source 标记来源：ai（从 AI 任务收藏）/ manual（手动）/ selection（从正文选中）
+// - sourceTaskId 可选，记录哪个 AI 任务催生的，方便追溯
+model InspirationItem {
+  id          String   @id // ULID
+  userId      String
+  workId      String? // 可空 = 跨作品全局灵感
+  kind        String // opening | event | villain | supporting | punchline | twist | custom
+  title       String
+  content     String // 灵感正文（可较长）
+  tags        String[] @default([])
+  source      String // ai | manual | selection
+  sourceTaskId String?
+  pinned      Boolean  @default(false)
+  // C.1 状态：unused 未用 / used 已用（插入过正文）/ archived 已归档
+  status           String   @default("unused")
+  usedInChapterIds String[] @default([])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  work Work? @relation(fields: [workId], references: [id], onDelete: SetNull)
+
+  @@index([userId, kind])
+  @@index([userId, workId])
+  @@index([userId, pinned])
+}
+
+// §C.8 / M7.2.2 素材库（跨作品复用的场景 / 道具 / 台词模板）
+//
+// 用途：用户把可复用的"江湖夜雨场景 / 灵兽小白 / 英雄独白模板"等存入素材库；
+// AI continue 时（未来 M7.3）可作为低权重 context 注入。
+//
+// 设计要点：
+// - kind 3 选：scene（场景）/ prop（道具）/ dialog（台词模板）
+// - workId 可空：跨作品全局素材；非空时绑定具体作品
+// - usageCount 记录被引用次数（统计用，未来 AI 优先采纳常用素材）
+model MaterialItem {
+  id         String   @id // ULID
+  userId     String
+  workId     String? // 可空 = 跨作品全局素材
+  kind       String // scene | prop | dialog
+  title      String
+  content    String // 素材内容
+  tags       String[] @default([])
+  usageCount Int      @default(0)
+  pinned     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  work Work? @relation(fields: [workId], references: [id], onDelete: SetNull)
+
+  @@index([userId, kind])
+  @@index([userId, workId])
+  @@index([userId, pinned])
+}
+
+model Foreshadow {
+  id          String    @id
+  workId      String
+  userId      String
+  title       String
+  description String?
+  plantedAt   String? // chapter id
+  expectedAt  String?
+  resolvedAt  String?
+  status      String    @default("planned") // planned | active | resolved | dropped
+  importance  Int       @default(1)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  work    Work                @relation(fields: [workId], references: [id], onDelete: Cascade)
+  user    User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chapterLinks ChapterForeshadow[]
+
+  @@index([workId])
+  @@index([userId])
+}
+
+model ChapterForeshadow {
+  chapterId    String
+  foreshadowId String
+  role         String // plant | hint | resolve
+
+  chapter    Chapter    @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  foreshadow Foreshadow @relation(fields: [foreshadowId], references: [id], onDelete: Cascade)
+
+  @@id([chapterId, foreshadowId, role])
+}
+
+// =============================================================================
+// 1.5 AI 任务
+// =============================================================================
+
+model AITask {
+  id               String    @id
+  userId           String
+  workId           String?
+  type             String
+  category         String // paragraph_gen | ... | onboarding
+  status           String    @default("pending") // pending | running | succeeded | failed | cancelled
+  progress         Int       @default(0)
+  input            Json
+  output           Json?
+  error            Json?
+  modelUsed        String?
+  promptTokens     Int?
+  completionTokens Int?
+  costMicroUsd     Int?
+  refKind          String?
+  refId            String?
+  // M2 任务编排
+  parentTaskId     String? // 父任务（onboard_seed_all 编排子任务时使用）
+  streamSequence   Int       @default(0) // SSE 累计已发出事件序号（M3 流式 token 续传用）
+  startedAt        DateTime?
+  finishedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, type])
+  @@index([userId, refKind, refId])
+  @@index([userId, parentTaskId])
+}
+
+// =============================================================================
+// 1.5.1 §9 导出任务（不进 BullMQ，独立 ExportQueue；不调 LLM，所以独立模型不挂 AITask）
+// =============================================================================
+
+model ExportTask {
+  id        String   @id // ULID
+  userId    String
+  workId    String
+  format    String // "txt" | "markdown" | "epub" | "pdf" | "report_pdf"
+  scope     String // "full" | "volume" | "chapter"
+  scopeId   String? // volume id / chapter id（scope=full 时为 null）
+  // 选项
+  includeAnnotations Boolean @default(false)
+  includeAiMarks     Boolean @default(false)
+
+  status        String @default("pending") // pending | running | succeeded | failed
+  progress      Int    @default(0) // 0-100
+  filePath      String? // 本地文件绝对路径（单机模式）
+  fileMime      String?
+  fileSizeBytes Int?
+  // 单机：30min 过期；多租户：S3 presigned url 直接给前端
+  expiresAt   DateTime?
+  errorCode   String?
+  errorMessage String?
+
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  work Work @relation(fields: [workId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([workId, createdAt])
+  @@index([status])
+}
+
+// =============================================================================
+// 1.6 通知
+// =============================================================================
+
+model Notification {
+  id        String    @id
+  userId    String
+  category  String // task | analysis | system | mention
+  title     String
+  summary   String?
+  link      String?
+  readAt    DateTime?
+  refTaskId String?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+}
+
+// =============================================================================
+// 体检 / 一致性（§7 §8）
+// =============================================================================
+
+model AnalysisReport {
+  id          String   @id
+  workId      String
+  generatedAt DateTime @default(now())
+  payload     Json // AnalysisReport（§7.2）
+  basisChapters Int
+  basisWords  Int
+
+  work Work @relation(fields: [workId], references: [id], onDelete: Cascade)
+
+  @@index([workId, generatedAt])
+}
+
+model ConsistencyIssue {
+  id          String    @id
+  workId      String
+  // M4 §18.2：scope 扩到 6 类
+  scope       String // character | world_entry | foreshadow | core | pacing | chapter
+  scopeId     String // 角色/规则/伏笔 id；scope=core/pacing 时填 workId；scope=chapter 时填 chapterId
+  level       String // high | mid | low（M4 起；旧 pass/warn/tip 已淘汰）
+  // M4 §18.2：分类标签，前端按它出图标 + 过滤
+  category    String // ooc | rule_break | foreshadow_lost | pacing_low | dialog_overflow | core_drift | excitement_lack | goal_unclear
+  title       String
+  chapterRefs String[]  @default([])
+  detail      String?
+  fix         String?
+  // M4 §18.2：回溯到产出它的 AITask（chapter_check / consistency_* / pacing_check / core_check）
+  taskId      String?
+  resolvedAt  DateTime?
+  resolvedBy  String? // user | ai_rerun
+  createdAt   DateTime  @default(now())
+
+  work Work @relation(fields: [workId], references: [id], onDelete: Cascade)
+
+  @@index([workId, scope, scopeId])
+  @@index([workId, level, resolvedAt])
+}
+
+// =============================================================================
+// 创建引导草稿（D10）
+// =============================================================================
+
+model WorkOnboarding {
+  id              String    @id
+  userId          String
+  step            Int       @default(1)
+  // 用户填写
+  oneLiner        String?
+  desire          String?
+  obstacle        String?
+  flaw            String?
+  conflict        String?
+  cost            String?
+  genre           String?
+  labels          String[]  @default([])
+  style           String?
+  // AI 生成（Step 4）
+  generatedTitles  String[] @default([])
+  generatedSummary String?
+  generatedRules   Json?
+  generatedChars   Json?
+  generatedOutline Json?
+  // M2 任务编排状态
+  generationStatus String? // pending | running | succeeded | failed
+  generationError  String?
+  lastGeneratedAt  DateTime?
+  // 提交
+  committedAt     DateTime?
+  workId          String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, committedAt])
+}

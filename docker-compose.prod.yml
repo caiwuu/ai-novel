@@ -1,0 +1,130 @@
+# =============================================================================
+# AI 小说工坊 — 单机生产部署（讨论.md §11.1）
+#
+#   cp deploy/env.production.example .env   # 按需修改
+#   docker compose -f docker-compose.prod.yml up -d --build
+#   打开 http://localhost:${HTTP_PORT:-8080}
+#
+# 拓扑：caddy(:80) ── /api/* → api(:4000) ── postgres / redis
+#                 └── 其余   → web(:3000)      worker（BullMQ 消费）
+# 数据卷：pg_data / redis_data / exports_data（api 与 worker 共享导出文件）
+# =============================================================================
+name: ai-novel-prod
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ai_novel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ai_novel_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-ai_novel}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ai_novel} -d ${POSTGRES_DB:-ai_novel}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: api
+    restart: unless-stopped
+    environment:
+      APP_MODE: ${APP_MODE:-single}
+      APP_SECRET: ${APP_SECRET:-}
+      PORT: "4000"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ai_novel}:${POSTGRES_PASSWORD:-ai_novel_secret}@postgres:5432/${POSTGRES_DB:-ai_novel}?schema=public
+      REDIS_URL: redis://redis:6379
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_DEFAULT_MODEL: ${LLM_DEFAULT_MODEL:-deepseek-chat}
+      LLM_MOCK: ${LLM_MOCK:-0}
+      SEED_DEMO: ${SEED_DEMO:-0}
+      OAUTH_MOCK: ${OAUTH_MOCK:-false}
+      OAUTH_CALLBACK_BASE_URL: ${OAUTH_CALLBACK_BASE_URL:-}
+      OAUTH_FRONTEND_BASE_URL: ${OAUTH_FRONTEND_BASE_URL:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+    volumes:
+      - exports_data:/data/exports
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:4000/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: worker
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ai_novel}:${POSTGRES_PASSWORD:-ai_novel_secret}@postgres:5432/${POSTGRES_DB:-ai_novel}?schema=public
+      REDIS_URL: redis://redis:6379
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_DEFAULT_MODEL: ${LLM_DEFAULT_MODEL:-deepseek-chat}
+      LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-90000}
+      LLM_MOCK: ${LLM_MOCK:-0}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+      EXPORTS_ROOT: /data/exports
+    volumes:
+      - exports_data:/data/exports
+    depends_on:
+      # 等 api healthy（= migrate deploy 已完成）再消费队列
+      api:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: web
+      args:
+        # 同源相对路径：浏览器请求经 Caddy 转发到 api
+        NEXT_PUBLIC_API_BASE_URL: /api/v1
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - web
+
+volumes:
+  pg_data:
+  redis_data:
+  exports_data:
+  caddy_data:
+  caddy_config:

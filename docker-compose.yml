@@ -1,0 +1,14 @@
+# 后端开发依赖：
+# - PostgreSQL 已由用户独立容器（端口 5432，root/root）维护，不在本 compose 中
+# - 这里只补上 Redis（M2 后端 BullMQ 用），与 PG 同一 docker network 不强求
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: ai-novel-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+volumes:
+  redis_data:

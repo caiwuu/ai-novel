@@ -1,0 +1,4 @@
+packages:
+  - "ai-novel-studio"
+  - "apps/*"
+  - "packages/*"

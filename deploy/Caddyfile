@@ -1,0 +1,15 @@
+# 单机部署反代：同一入口下 /api/* → api，其余 → web
+# 需要 HTTPS 时把 :80 换成你的域名（Caddy 自动签 Let's Encrypt 证书），
+# 例如：novel.example.com { ...同下... }
+:80 {
+	encode gzip
+
+	handle /api/* {
+		# SSE（任务进度流）依赖即时 flush；Caddy 对流式响应默认即时透传
+		reverse_proxy api:4000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

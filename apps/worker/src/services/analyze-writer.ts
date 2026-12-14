@@ -1,0 +1,513 @@
+/**
+ * §18.6 把 LLM 输出落库：
+ *   - chapter_check  → Chapter 派生字段 + ConsistencyIssue (scope=chapter)
+ *   - consistency_*  → ConsistencyIssue (scope=character|world_entry|foreshadow)
+ *   - foreshadow lost → 直接 SQL，不走 LLM
+ *   - core_check     → ConsistencyIssue (scope=core)
+ *   - pacing_check   → ConsistencyIssue (scope=pacing)
+ *   - analyze_full   → AnalysisReport
+ */
+import { ulid } from "ulid";
+import { getPrisma } from "../db";
+import type {
+  ChapterCheckParsed,
+  ConsistencyIssuesParsed,
+  CoreCheckParsed,
+  PacingCheckParsed,
+} from "../prompts/analyze-builders";
+import type { AnalysisReportPayload } from "@ai-novel/shared";
+
+/** 与 analyze-builders 的 SHORT_CHAPTER_CHARS 同义：短于此不评节奏与爽点 */
+const SHORT_CHAPTER_CHARS = 800;
+
+/**
+ * 这几类是**密度**判定，需要足够篇幅才谈得上：
+ * 300 字的过场戏本来就不该有爽点，说它"爽点密度不足"是废话。
+ *
+ * goal_unclear 不在其列——"这一章读不出主角在追求什么"在短章上同样成立，
+ * 短而无方向恰恰值得提醒。它的噪声来自另一个源头（抱怨字段没填），
+ * 由 MISSING_GOAL_RE 单独处理。
+ */
+const LENGTH_SENSITIVE = new Set([
+  "pacing_low",
+  "excitement_lack",
+  "dialog_overflow",
+]);
+
+/**
+ * "本章目标没填"这件事的典型措辞——它是元数据缺失，不是写作问题。
+ * 模式取自线上真实攒出来的标题，模型换着法说同一件事：
+ * 「目标未设定」「目标未明确设定」「无明确目标」「未设定具体可量化的目标」。
+ */
+const MISSING_GOAL_RE =
+  /目标(未|没有?|尚未)\s*(设定|设置|填写|明确|给出)|(未|没有|尚未)\s*(明确)?\s*设[定置].{0,8}目标|无明确目标|缺(少|乏)明确.{0,4}目标|未设.{0,6}目标/;
+
+/**
+ * 丢掉必然成立的废话 issue。
+ *
+ * 提示词里已经交代过这两条，但提示词是建议、代码才是保证——实测 25 章的 demo
+ * 攒出 66 条问题，其中 46 条是"缺爽点"和"目标未设定"，作者根本不会去看。
+ */
+function dropNoiseIssues<T extends { category: string; title: string; detail: string }>(
+  issues: T[],
+  plainText: string,
+): T[] {
+  const short = plainText.length < SHORT_CHAPTER_CHARS;
+  return issues.filter((i) => {
+    if (short && LENGTH_SENSITIVE.has(i.category)) return false;
+    // 无论长短，"你没填目标字段"都不该占一条问题
+    if (
+      i.category === "goal_unclear" &&
+      (MISSING_GOAL_RE.test(i.title) || MISSING_GOAL_RE.test(i.detail))
+    ) {
+      return false;
+    }
+    return true;
+  });
+}
+
+/** 仅供测试脚本使用 */
+export const __testing = { dropNoiseIssues };
+
+// ---------------------------------------------------------------------------
+// 同输出内去重:相同 (level, category, title) 视为同一类问题,只保留首条。
+// 主要解决 mock provider / 真 LLM 偶尔在一次响应里给出多条同标题 issue 的情况。
+// ---------------------------------------------------------------------------
+function dedupSameTitle<T extends { level: string; category: string; title: string }>(
+  issues: T[],
+): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const i of issues) {
+    const key = `${i.level}|${i.category}|${i.title.trim()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(i);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// chapter_check
+// ---------------------------------------------------------------------------
+
+export async function writeChapterCheck(args: {
+  taskId: string;
+  workId: string;
+  chapterId: string;
+  contentHashAtStart: string | null; // 任务开始时 chapter.contentHash
+  output: ChapterCheckParsed;
+}): Promise<{ kept: boolean; reason?: string }> {
+  const prisma = getPrisma();
+  const ch = await prisma.chapter.findUnique({
+    where: { id: args.chapterId },
+    select: { contentHash: true, plainText: true },
+  });
+  if (!ch) return { kept: false, reason: "chapter_not_found" };
+
+  // 防过期：任务期间 chapter 又被改了 → 丢弃
+  if (
+    args.contentHashAtStart &&
+    ch.contentHash &&
+    ch.contentHash !== args.contentHashAtStart
+  ) {
+    return { kept: false, reason: "chapter_changed_during_task" };
+  }
+
+  // 同输出内去重(LLM 偶尔给同标题多条)
+  const dedupedIssues = dropNoiseIssues(
+    dedupSameTitle(args.output.issues),
+    ch.plainText ?? "",
+  );
+
+  // 根据 issues 算 flags：有 high 标 fire；只有 mid/low 标 warn；无则清空
+  const hasHigh = dedupedIssues.some((i) => i.level === "high");
+  const hasMid = dedupedIssues.some((i) => i.level === "mid");
+  const newFlags: string[] = hasHigh ? ["fire"] : hasMid ? ["warn"] : [];
+
+  await prisma.$transaction([
+    prisma.chapter.update({
+      where: { id: args.chapterId },
+      data: {
+        conflictScore: Math.round(args.output.conflictScore),
+        excitementCount: args.output.excitementCount,
+        pacingLabel: args.output.pacingLabel,
+        // 对话占比从正文精确统计，不用 LLM 的估计值：这是个可算的量，
+        // 而且体检常以 digest 为输入，digest 里根本没有对话原文。
+        dialogRatio: computeDialogRatio(ch.plainText),
+        goalDelivered: args.output.goalDelivered,
+        flags: newFlags,
+        analyzedAt: new Date(),
+        analyzedHash: ch.contentHash,
+      },
+    }),
+    // 分场得分写回 Scene。
+    // 提示词要 1-based，模型有时给 0-based，所以按实际最小值归一，
+    // 而不是硬减 1（否则整体错位一场，比不写还糟）。
+    ...normalizeSceneScores(args.output.sceneScores).map((s) =>
+      prisma.scene.updateMany({
+        // 场景在体检期间被增删时对不上的那些自然匹配不到，跳过即可
+        where: { chapterId: args.chapterId, order: s.order },
+        data: {
+          conflictScore: Math.round(s.conflictScore),
+          excitementCount: s.excitementCount,
+        },
+      }),
+    ),
+    // 先把同 chapter 的旧 chapter_check issues 标 ai_rerun
+    prisma.consistencyIssue.updateMany({
+      where: {
+        workId: args.workId,
+        scope: "chapter",
+        scopeId: args.chapterId,
+        resolvedAt: null,
+      },
+      data: {
+        resolvedAt: new Date(),
+        resolvedBy: "ai_rerun",
+      },
+    }),
+    // 写新 issues
+    prisma.consistencyIssue.createMany({
+      data: dedupedIssues.map((i) => ({
+        id: `iss_${ulid()}`,
+        workId: args.workId,
+        scope: "chapter",
+        scopeId: args.chapterId,
+        level: i.level,
+        category: i.category,
+        title: i.title,
+        chapterRefs: [args.chapterId],
+        detail: i.detail,
+        fix: i.fix ?? null,
+        taskId: args.taskId,
+      })),
+    }),
+  ]);
+
+  return { kept: true };
+}
+
+// ---------------------------------------------------------------------------
+// consistency_character / consistency_world_rule
+// ---------------------------------------------------------------------------
+
+export async function writeConsistencyIssues(args: {
+  taskId: string;
+  workId: string;
+  // timeline 的 scopeId = workId：跨章问题不属于任何单个角色或规则
+  scope: "character" | "world_entry" | "timeline";
+  scopeId: string;
+  output: ConsistencyIssuesParsed;
+}): Promise<void> {
+  const prisma = getPrisma();
+
+  // 1) 本次输出内自去重
+  const localDeduped = dedupSameTitle(args.output.issues);
+
+  // 2) 跨同 task 调用去重:本次 analyze 父任务已写入的同 (scope, level, category, title)
+  //    视为同一类问题,跳过本 scopeId 的重复入库。
+  //    (典型场景:8 个角色一致性子任务里多个角色都被指出"性格出戏",只在第一个角色入库一次)
+  let toInsert = localDeduped;
+  if (localDeduped.length > 0) {
+    const existing = await prisma.consistencyIssue.findMany({
+      where: {
+        workId: args.workId,
+        scope: args.scope,
+        taskId: args.taskId,
+        resolvedAt: null,
+      },
+      select: { level: true, category: true, title: true },
+    });
+    const existKeys = new Set(
+      existing.map((e) => `${e.level}|${e.category}|${e.title.trim()}`),
+    );
+    toInsert = localDeduped.filter(
+      (i) => !existKeys.has(`${i.level}|${i.category}|${i.title.trim()}`),
+    );
+  }
+
+  await prisma.$transaction([
+    prisma.consistencyIssue.updateMany({
+      where: {
+        workId: args.workId,
+        scope: args.scope,
+        scopeId: args.scopeId,
+        resolvedAt: null,
+        // 不要把本次刚写入的"主条"也标 ai_rerun(主条在别的 scopeId 上,不受影响;
+        // 这里只清掉历史遗留 issues)
+        taskId: { not: args.taskId },
+      },
+      data: { resolvedAt: new Date(), resolvedBy: "ai_rerun" },
+    }),
+    prisma.consistencyIssue.createMany({
+      data: toInsert.map((i) => ({
+        id: `iss_${ulid()}`,
+        workId: args.workId,
+        scope: args.scope,
+        scopeId: args.scopeId,
+        level: i.level,
+        category: i.category,
+        title: i.title,
+        chapterRefs: i.chapterRefs,
+        detail: i.detail,
+        fix: i.fix ?? null,
+        taskId: args.taskId,
+      })),
+    }),
+  ]);
+}
+
+// ---------------------------------------------------------------------------
+// foreshadow_lost — 纯 SQL，不走 LLM
+//   规则：active 状态且最后推进章距 currentMaxChapter > 8 → 一条 mid issue
+// ---------------------------------------------------------------------------
+
+/** 把模型给的场号（1-based 或 0-based 都可能）归一成 Scene.order（0-based）。 */
+function normalizeSceneScores(
+  rows: Array<{ index: number; conflictScore: number; excitementCount: number }> | undefined,
+): Array<{ order: number; conflictScore: number; excitementCount: number }> {
+  if (!rows || rows.length === 0) return [];
+  const base = Math.min(...rows.map((r) => r.index));
+  return rows.map((r) => ({
+    order: r.index - base,
+    conflictScore: r.conflictScore,
+    excitementCount: r.excitementCount,
+  }));
+}
+
+/**
+ * 对话占比 = 引号内字符数 / 正文总字符数。
+ *
+ * 中文小说的对话几乎都在成对引号里，正则能算准，没必要花 token 让模型猜。
+ * 全角「」『』“”和半角 "" 都认——不同作者习惯不同，混用也很常见。
+ * 未闭合的引号（章末断在半句）不计入，避免把后半章全算成对话。
+ */
+export function computeDialogRatio(plainText: string | null): number | null {
+  const text = (plainText ?? "").trim();
+  if (text.length < 20) return null; // 太短算出来没意义
+  const patterns = [
+    /「([^」]*)」/g,
+    /『([^』]*)』/g,
+    /\u201c([^\u201d]*)\u201d/g,
+    /"([^"]*)"/g,
+  ];
+  let inQuote = 0;
+  for (const re of patterns) {
+    for (const m of text.matchAll(re)) inQuote += m[1].length;
+  }
+  return Math.min(1, Math.round((inQuote / text.length) * 1000) / 1000);
+}
+
+export async function writeForeshadowLost(args: {
+  taskId: string;
+  workId: string;
+}): Promise<{ created: number }> {
+  const prisma = getPrisma();
+  const maxCh = await prisma.chapter.aggregate({
+    where: { workId: args.workId, deletedAt: null },
+    _max: { number: true },
+  });
+  const cur = maxCh._max.number ?? 0;
+  if (cur === 0) return { created: 0 };
+
+  const fores = await prisma.foreshadow.findMany({
+    where: { workId: args.workId, status: "active" },
+    include: {
+      chapterLinks: {
+        include: { chapter: { select: { number: true, deletedAt: true } } },
+      },
+    },
+  });
+
+  /*
+   * plantedAt 存的是章节 id，是目前唯一真实存在的"这条伏笔埋在第几章"信息。
+   *
+   * 原实现只看 chapterLinks，而 ChapterForeshadow 这张表从建库起就没有任何生产方
+   * （「提取本章伏笔」写的是 Foreshadow.plantedAt，不写关联表）。结果 last 恒为 0、
+   * gap 恒等于当前最大章号：书一过第 8 章，所有 active 伏笔全部误报；过第 15 章
+   * 全部升级成 high，每条在综合分里扣 8 分，报告直接失真。
+   * 这里改成"关联表 ∪ plantedAt"取最大值。
+   */
+  const plantedIds = [
+    ...new Set(fores.map((f) => f.plantedAt).filter((v): v is string => !!v)),
+  ];
+  const plantedRows = plantedIds.length
+    ? await prisma.chapter.findMany({
+        where: { id: { in: plantedIds }, deletedAt: null },
+        select: { id: true, number: true },
+      })
+    : [];
+  const numberByChapterId = new Map(plantedRows.map((c) => [c.id, c.number]));
+
+  // 先清掉旧 lost issues
+  await prisma.consistencyIssue.updateMany({
+    where: {
+      workId: args.workId,
+      scope: "foreshadow",
+      category: "foreshadow_lost",
+      resolvedAt: null,
+    },
+    data: { resolvedAt: new Date(), resolvedBy: "ai_rerun" },
+  });
+
+  let created = 0;
+  for (const f of fores) {
+    const ns = f.chapterLinks
+      .map((l) => l.chapter)
+      .filter((c) => c.deletedAt === null)
+      .map((c) => c.number);
+    const planted = f.plantedAt ? numberByChapterId.get(f.plantedAt) : undefined;
+    if (planted != null) ns.push(planted);
+    // 完全没有位置信息时无法度量间隔，不报——报出来只会是"已 N 章未推进（最近一次在第 0 章）"
+    // 这种既不准确也不可执行的噪音
+    if (ns.length === 0) continue;
+    const last = Math.max(...ns);
+    const gap = cur - last;
+    if (gap >= 8) {
+      await prisma.consistencyIssue.create({
+        data: {
+          id: `iss_${ulid()}`,
+          workId: args.workId,
+          scope: "foreshadow",
+          scopeId: f.id,
+          level: gap >= 15 ? "high" : "mid",
+          category: "foreshadow_lost",
+          title: `伏笔《${f.title}》已 ${gap} 章未推进`,
+          chapterRefs: [],
+          detail: `最近一次推进在第 ${last} 章；当前已写到第 ${cur} 章。距离过长容易被读者遗忘。`,
+          fix:
+            gap >= 15
+              ? "建议在最近 2 章内安排回收，或者改写为 dropped"
+              : "建议在最近 5 章内回到这条线",
+          taskId: args.taskId,
+        },
+      });
+      created += 1;
+    }
+  }
+  return { created };
+}
+
+// ---------------------------------------------------------------------------
+// pacing_check
+// ---------------------------------------------------------------------------
+
+export async function writePacingCheck(args: {
+  taskId: string;
+  workId: string;
+  output: PacingCheckParsed;
+}): Promise<void> {
+  const prisma = getPrisma();
+  await prisma.consistencyIssue.updateMany({
+    where: {
+      workId: args.workId,
+      scope: "pacing",
+      resolvedAt: null,
+    },
+    data: { resolvedAt: new Date(), resolvedBy: "ai_rerun" },
+  });
+  if (args.output.lows.length === 0) return;
+
+  // 同输出内按区间标题去重
+  const seen = new Set<string>();
+  const lows = args.output.lows.filter((l) => {
+    const key = `${l.startChapter}-${l.endChapter}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  await prisma.consistencyIssue.createMany({
+    data: lows.map((l) => ({
+      id: `iss_${ulid()}`,
+      workId: args.workId,
+      scope: "pacing",
+      scopeId: args.workId,
+      level: "mid" as const,
+      category: "pacing_low" as const,
+      title: `第 ${l.startChapter}-${l.endChapter} 章节奏低谷`,
+      chapterRefs: [],
+      detail: l.suggestion,
+      fix: l.suggestion,
+      taskId: args.taskId,
+    })),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// core_check
+// ---------------------------------------------------------------------------
+
+export async function writeCoreCheck(args: {
+  taskId: string;
+  workId: string;
+  output: CoreCheckParsed;
+}): Promise<void> {
+  const prisma = getPrisma();
+  await prisma.consistencyIssue.updateMany({
+    where: {
+      workId: args.workId,
+      scope: "core",
+      resolvedAt: null,
+    },
+    data: { resolvedAt: new Date(), resolvedBy: "ai_rerun" },
+  });
+  if (args.output.drifted.length === 0) return;
+
+  // 同输出内按 field 去重(同一字段不应被报告多次)
+  const seenField = new Set<string>();
+  const drifted = args.output.drifted.filter((d) => {
+    if (seenField.has(d.field)) return false;
+    seenField.add(d.field);
+    return true;
+  });
+
+  await prisma.consistencyIssue.createMany({
+    data: drifted.map((d) => ({
+      id: `iss_${ulid()}`,
+      workId: args.workId,
+      scope: "core",
+      scopeId: args.workId,
+      level: d.severity,
+      category: "core_drift" as const,
+      title: `内核漂移：${labelOfField(d.field)}`,
+      chapterRefs: d.chapterRefs,
+      detail: d.why,
+      fix: null,
+      taskId: args.taskId,
+    })),
+  });
+}
+
+function labelOfField(f: CoreCheckParsed["drifted"][number]["field"]): string {
+  return {
+    desire: "主角欲望",
+    obstacle: "外部阻碍",
+    flaw: "内心缺陷",
+    conflict: "核心冲突",
+    cost: "失败代价",
+  }[f];
+}
+
+// ---------------------------------------------------------------------------
+// analyze_full → AnalysisReport
+// ---------------------------------------------------------------------------
+
+export async function writeAnalysisReport(args: {
+  workId: string;
+  payload: AnalysisReportPayload;
+}): Promise<{ id: string }> {
+  const prisma = getPrisma();
+  const id = `rpt_${ulid()}`;
+  await prisma.analysisReport.create({
+    data: {
+      id,
+      workId: args.workId,
+      payload: args.payload as unknown as object,
+      basisChapters: args.payload.basis.chapters,
+      basisWords: args.payload.basis.words,
+    },
+  });
+  return { id };
+}
