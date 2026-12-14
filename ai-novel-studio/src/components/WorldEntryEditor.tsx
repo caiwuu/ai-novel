@@ -22,6 +22,7 @@ interface FormState {
   rules: string[];
   pinned: boolean;
   forbidden: boolean;
+  timelineYear: string;
 }
 
 function emptyForm(defaultCat: WorldCategory): FormState {
@@ -33,6 +34,7 @@ function emptyForm(defaultCat: WorldCategory): FormState {
     rules: [],
     pinned: false,
     forbidden: false,
+    timelineYear: "",
   };
 }
 
@@ -45,13 +47,14 @@ function formFromEntry(e: WorldEntrySummary): FormState {
     rules: [...e.rules],
     pinned: e.pinned,
     forbidden: e.forbidden,
+    timelineYear: e.timelineYear ?? "",
   };
 }
 
 /**
  * 通用世界观条目表单。
- * - mode=create：调 apiWorldEntries.create（不发 pinned 字段，新建默认非置顶）
- * - mode=edit：调 update，含 pinned
+ * - mode=create：调 apiWorldEntries.create
+ * - mode=edit：调 update；可清空字段显式发 null
  */
 export function WorldEntryEditorDialog({
   mode,
@@ -154,14 +157,16 @@ export function WorldEntryEditorDialog({
     try {
       let saved: WorldEntrySummary;
       if (mode === "create") {
-        // CreateWorldEntryDto 没有 pinned/forbidden，多传会被 forbidNonWhitelisted 打回 400
         const payload: CreateWorldEntryInput = {
           category: form.category,
           title,
           rules: cleanRules,
+          pinned: form.pinned,
+          forbidden: form.forbidden,
         };
         if (summary) payload.summary = summary;
         if (desc) payload.desc = desc;
+        if (form.timelineYear.trim()) payload.timelineYear = form.timelineYear.trim();
         saved = await apiWorldEntries.create(workId, payload);
       } else {
         // 编辑时必须显式发 null 才能清空：字段缺席会被 Prisma 当成"不修改"
@@ -173,6 +178,7 @@ export function WorldEntryEditorDialog({
           desc: desc || null,
           pinned: form.pinned,
           forbidden: form.forbidden,
+          timelineYear: form.timelineYear.trim() || null,
         });
       }
       onSaved(saved);
@@ -245,6 +251,21 @@ export function WorldEntryEditorDialog({
               className="mt-1 w-full bg-bg border border-border rounded-md px-3 h-9 text-[13px] outline-none focus:border-brand"
             />
           </label>
+
+          {/* 年代：时间线视图按它排序。历史类必显；其它分类已填过时也显示，免得改分类后值"消失" */}
+          {(form.category === "history" || form.timelineYear) && (
+            <label className="block">
+              <FieldLabel text="年代" count={form.timelineYear.length} max={40} hint="时间线按它排序，如「三百年前」「断灵纪元 12 年」" />
+              <input
+                value={form.timelineYear}
+                onChange={(e) => update("timelineYear", e.target.value)}
+                disabled={submitting}
+                maxLength={40}
+                placeholder="例如：十年前 / 公元前 300 年 / 天启三年"
+                className="mt-1 w-full bg-bg border border-border rounded-md px-3 h-9 text-[13px] outline-none focus:border-brand"
+              />
+            </label>
+          )}
 
           {/* 一句话简介 */}
           <label className="block">
@@ -327,8 +348,8 @@ export function WorldEntryEditorDialog({
             </div>
           </div>
 
-          {/* 编辑模式：置顶 / 禁忌 toggle */}
-          {mode === "edit" && (
+          {/* 置顶 / 禁忌：新建时也能直接设，不必建完再编辑一次 */}
+          {(
             <div className="space-y-2">
               <label className="flex items-center gap-2 cursor-pointer select-none">
                 <input
@@ -404,6 +425,7 @@ function sameForm(a: FormState, b: FormState): boolean {
     a.desc === b.desc &&
     a.pinned === b.pinned &&
     a.forbidden === b.forbidden &&
+    a.timelineYear === b.timelineYear &&
     a.rules.length === b.rules.length &&
     a.rules.every((r, i) => r === b.rules[i])
   );

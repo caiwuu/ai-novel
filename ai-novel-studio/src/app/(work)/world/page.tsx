@@ -1,5 +1,6 @@
 "use client";
 
+import { WorldTimeline } from "@/components/WorldTimeline";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -49,6 +50,8 @@ function WorldInner() {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<WorldEntrySummary | null>(null);
+  // 历史分类默认按年代排时间轴；卡片视图保留编辑 / 删除按钮
+  const [histView, setHistView] = useState<"timeline" | "cards">("timeline");
   const [deleting, setDeleting] = useState<WorldEntrySummary | null>(null);
   // 世界规则一致性问题(scope=world_entry / rule_break 类)。
   // "没问题"有三种：没体检过 / 体检过且干净 / 请求失败，只有中间那种配显示绿勾
@@ -273,6 +276,29 @@ function WorldInner() {
         {/* 中：条目列表 */}
         <main className="col-span-6 bg-panel rounded-xl shadow-sm overflow-hidden flex flex-col">
           <ScrollArea className="flex-1 min-h-0" viewportClassName="p-5">
+            {cat === "history" && list.length > 0 && (
+              <div className="flex items-center gap-0.5 p-0.5 bg-bg rounded-md w-fit mb-3">
+                {(
+                  [
+                    ["timeline", "时间轴"],
+                    ["cards", "卡片"],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    onClick={() => setHistView(k)}
+                    className={`px-3 h-7 text-[12px] rounded ${
+                      histView === k ? "bg-panel text-brand font-medium shadow-sm" : "text-text-soft hover:text-text"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {cat === "history" && histView === "timeline" && list.length > 0 ? (
+              <WorldTimeline entries={list} workId={workId} onView={setEditing} />
+            ) : (
             <div className="space-y-3">
               {list.map((e) => (
                 <article
@@ -339,6 +365,7 @@ function WorldInner() {
                 </div>
               )}
             </div>
+            )}
           </ScrollArea>
         </main>
 

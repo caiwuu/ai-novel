@@ -1,5 +1,6 @@
 "use client";
 
+import { CrossWorkTimeline } from "@/components/CrossWorkTimeline";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { IconClose, IconGlobe } from "@/components/icons";
@@ -50,6 +51,8 @@ export default function WorldviewPage() {
   // 筛选
   const [workId, setWorkId] = useState<string>(ALL);
   const [category, setCategory] = useState<"all" | WorldCategory>(ALL);
+  // 「历史 & 时间线」类别下可切到跨作品时间轴（每部作品一行）
+  const [histView, setHistView] = useState<"cards" | "timeline">("timeline");
   const [keyword, setKeyword] = useState("");
   const [query, setQuery] = useState("");
   const [flag, setFlag] = useState<"none" | "pinned" | "forbidden">("none");
@@ -422,6 +425,26 @@ export default function WorldviewPage() {
               </button>
             </div>
           </header>
+          {category === "history" && filtered.length > 0 && (
+            <div className="px-3 pt-3 flex items-center gap-0.5">
+              {(
+                [
+                  ["timeline", "时间轴"],
+                  ["cards", "卡片"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  onClick={() => setHistView(k)}
+                  className={`px-3 h-7 text-[12px] rounded ${
+                    histView === k ? "bg-brand-soft text-brand font-medium" : "text-text-soft hover:text-text"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           <ScrollArea className="flex-1">
             {entries === null ? (
               <div className="px-5 py-12 text-center text-[13px] text-text-mute">
@@ -455,6 +478,11 @@ export default function WorldviewPage() {
                   </p>
                 </div>
               )
+            ) : category === "history" && histView === "timeline" ? (
+              <CrossWorkTimeline
+                items={filtered}
+                onJump={(it) => router.push(`/world?work=${it.workId}&active=${it.id}`)}
+              />
             ) : (
               <>
                 <ul className="grid grid-cols-1 md:grid-cols-2 gap-2.5 p-3">

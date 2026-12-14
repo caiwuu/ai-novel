@@ -315,6 +315,7 @@ function summary(row: WorldEntry): WorldEntrySummary {
     rules: row.rules,
     pinned: row.pinned,
     forbidden: row.forbidden,
+    timelineYear: row.timelineYear,
     updatedAt: row.updatedAt.toISOString(),
   };
 }

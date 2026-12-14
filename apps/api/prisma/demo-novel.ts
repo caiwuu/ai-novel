@@ -30,6 +30,8 @@ export interface DemoWorldEntry {
   desc: string;
   forbidden: boolean;
   pinned: boolean;
+  /** 年代（时间线视图按它排序），只有历史类填 */
+  timelineYear?: string;
 }
 
 export interface DemoForeshadow {
@@ -119,6 +121,16 @@ export const DEMO_WORLD_ENTRIES: DemoWorldEntry[] = [
     desc: "落星不是流星，是从天上掉下来的“东西”。历代地方志都记这三日，但从不记落在哪里——记了的那几卷，如今都缺页。上一次是十年前，正是东跨院起火那晚。",
     forbidden: false,
     pinned: true,
+    timelineYear: "今年秋分",
+  },
+  {
+    title: "东跨院大火",
+    category: "history",
+    summary: "十年前星陨那夜，王府东跨院起火，浆洗房的苏青黛死在火里。",
+    desc: "火从浆洗房烧起，一夜烧尽东跨院。死伤名册由长史裴九娘亲手抄录、卷宗由她封存；老周替官府验了尸，此后再不接官家的活。苏离被人从灰里刨出来，左肩留下火焰形的疤。王府正堂的灯从这一夜起再没熄过。",
+    forbidden: false,
+    pinned: false,
+    timelineYear: "十年前",
   },
   {
     title: "银羽",

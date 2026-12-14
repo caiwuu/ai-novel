@@ -20,6 +20,7 @@ import { chapterLabel as formatChapterLabel } from "@/lib/chapter-label";
 import { SceneList } from "./SceneList";
 import type { ErrorCode } from "@ai-novel/shared";
 import { ARC_STAGES } from "@ai-novel/shared";
+import { WorldTimeline } from "./WorldTimeline";
 import {
   apiAiHistory,
   apiAiTasks,
@@ -1691,8 +1692,8 @@ const settingsSegments: { key: SettingsSegment; label: string }[] = [
   { key: "in-chapter", label: "本章相关" },
   { key: "all", label: "全部" },
   { key: "forbidden", label: "禁忌" },
-  // 没有年代字段，这里只是按 category 过滤，叫「时间线」是名不副实
-  { key: "history", label: "历史" },
+  // 「历史 & 时间线」条目按年代（timelineYear）排成时间轴
+  { key: "history", label: "时间线" },
 ];
 
 function SettingsTabContent({
@@ -1793,6 +1794,8 @@ function SettingsTabContent({
             ctxStatus={ctxStatus}
             onRetryContext={context.reload}
           />
+        ) : seg === "history" ? (
+          <WorldTimeline entries={list} workId={workId} compact onView={setDrawerEntry} />
         ) : (
           <ul className="space-y-2">
             {list.map((e) => (
@@ -1942,7 +1945,7 @@ function SettingsEmptyState({
     return <EmptyBlock text="暂无禁忌条目（在「构思 → 世界观」可标记）" />;
   }
   if (seg === "history") {
-    return <EmptyBlock text="暂无「历史」类条目" />;
+    return <EmptyBlock text="暂无「历史 & 时间线」条目" hint="在世界观页新建时选这个分类并填写年代" />;
   }
   return <EmptyBlock text="暂无设定" />;
 }

@@ -552,6 +552,8 @@ export interface WorldEntrySummary {
   pinned: boolean;
   /** 禁忌条目（红色标识；写反派戏时快速翻阅） */
   forbidden: boolean;
+  /** 年代（自由文本，如「三百年前」「断灵纪元 12 年」「-300」）；时间线视图按它排序 */
+  timelineYear: string | null;
   updatedAt: string;
 }
 
@@ -561,6 +563,9 @@ export interface CreateWorldEntryInput {
   summary?: string;
   desc?: string;
   rules?: string[];
+  pinned?: boolean;
+  forbidden?: boolean;
+  timelineYear?: string;
 }
 
 // `null` 表示清空对应字段，`undefined` 表示不动。
@@ -572,6 +577,7 @@ export interface UpdateWorldEntryInput {
   rules?: string[];
   pinned?: boolean;
   forbidden?: boolean;
+  timelineYear?: string | null;
 }
 
 export type ForeshadowStatus = "planned" | "active" | "resolved" | "dropped";

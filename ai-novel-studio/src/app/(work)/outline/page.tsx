@@ -31,9 +31,10 @@ import {
 } from "@/components/VolumeDialogs";
 import type { ChapterStatus } from "@ai-novel/shared";
 import { SceneBoard } from "@/components/outline/SceneBoard";
+import { StructureView } from "@/components/outline/StructureView";
 
 const VIEW_MODE_KEY = "ai-novel-outline-view";
-type View = "chapter" | "volume" | "scene";
+type View = "chapter" | "volume" | "scene" | "structure";
 
 const STATUS_MAP: Record<ChapterStatus, { label: string; color: string }> = {
   done: {
@@ -81,7 +82,7 @@ function OutlineInner() {
   const [view, setView] = useState<View>(() => {
     if (typeof window === "undefined") return "chapter";
     const v = window.localStorage.getItem(VIEW_MODE_KEY);
-    return v === "volume" || v === "scene" ? v : "chapter";
+    return v === "volume" || v === "scene" || v === "structure" ? v : "chapter";
   });
   // 切作品时旧作品的慢响应不能覆盖新作品的数据
   const loadSeq = useRef(0);
@@ -177,6 +178,7 @@ function OutlineInner() {
                   { key: "chapter", label: "章视图" },
                   { key: "volume", label: "卷视图" },
                   { key: "scene", label: "场景视图" },
+                  { key: "structure", label: "结构视图" },
                 ] as const
               ).map((v) => {
                 const active = view === v.key;
@@ -221,7 +223,9 @@ function OutlineInner() {
           </div>
         )}
 
-        {view === "scene" ? (
+        {view === "structure" ? (
+          <StructureView volumes={volumesWithChapters} workId={workId} />
+        ) : view === "scene" ? (
           // 场景视图：改稿的操作单位是场，章视图做不了跨章调结构
           <SceneBoard
             workId={workId}

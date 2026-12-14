@@ -362,7 +362,13 @@ async function main() {
     const hit = await prisma.worldEntry.findFirst({
       where: { workId, title: w.title },
     });
-    if (hit) continue;
+    if (hit) {
+      // 老版本建的条目没有年代；只补空的，不覆盖作者改过的
+      if (w.timelineYear && !hit.timelineYear) {
+        await prisma.worldEntry.update({ where: { id: hit.id }, data: { timelineYear: w.timelineYear } });
+      }
+      continue;
+    }
     await prisma.worldEntry.create({
       data: {
         id: `we_${ulid()}`,
@@ -374,6 +380,7 @@ async function main() {
         desc: w.desc,
         forbidden: w.forbidden,
         pinned: w.pinned,
+        timelineYear: w.timelineYear ?? null,
       },
     });
     ruleN += 1;

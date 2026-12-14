@@ -44,6 +44,9 @@ export class WorldEntriesService {
         summary: dto.summary,
         desc: dto.desc,
         rules: dto.rules ?? [],
+        pinned: dto.pinned ?? false,
+        forbidden: dto.forbidden ?? false,
+        timelineYear: dto.timelineYear?.trim() || null,
       },
     });
     return toSummary(row);
@@ -111,6 +114,7 @@ function toSummary(row: WorldEntry): WorldEntrySummary {
     rules: row.rules,
     pinned: row.pinned,
     forbidden: row.forbidden,
+    timelineYear: row.timelineYear,
     updatedAt: row.updatedAt.toISOString(),
   };
 }
