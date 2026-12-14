@@ -12,6 +12,34 @@ import {
   type ToolWorldBatchInput,
 } from "@ai-novel/shared";
 import { BadRequestException } from "@nestjs/common";
+import { plainToInstance, type ClassConstructor } from "class-transformer";
+import { validateSync } from "class-validator";
+import {
+  CharacterBatchDto,
+  InspireSeedsDto,
+  OutlineGenDto,
+  WorldBatchDto,
+} from "./dto";
+
+/** 与全局 ValidationPipe 同口径（whitelist + forbidNonWhitelisted），错误形状也一致 */
+function validateBody<T extends object>(cls: ClassConstructor<T>, body: unknown): T {
+  const inst = plainToInstance(cls, body ?? {}, { enableImplicitConversion: true });
+  const errs = validateSync(inst, { whitelist: true, forbidNonWhitelisted: true });
+  if (errs.length) {
+    const issues: string[] = [];
+    const walk = (list: typeof errs, prefix = "") => {
+      for (const e of list) {
+        for (const m of Object.values(e.constraints ?? {})) issues.push(prefix + m);
+        if (e.children?.length) walk(e.children, `${prefix}${e.property}.`);
+      }
+    };
+    walk(errs);
+    throw new BadRequestException({
+      error: { code: ERROR_CODES.VALIDATION_FAILED, message: issues[0] ?? "Validation failed", details: { issues } },
+    });
+  }
+  return inst;
+}
 
 const VALID_KINDS = new Set<ToolKind>([
   "inspire_seeds",
@@ -48,15 +76,15 @@ export class ToolsController {
     const k = kind as ToolKind;
     switch (k) {
       case "inspire_seeds":
-        return this.svc.runInspireSeeds(userId, body as ToolInspireSeedsInput);
+        return this.svc.runInspireSeeds(userId, validateBody(InspireSeedsDto, body) as ToolInspireSeedsInput);
       case "outline_gen":
-        return this.svc.runOutlineGen(userId, body as ToolOutlineGenInput);
+        return this.svc.runOutlineGen(userId, validateBody(OutlineGenDto, body) as ToolOutlineGenInput);
       case "world_batch":
-        return this.svc.runWorldBatch(userId, body as ToolWorldBatchInput);
+        return this.svc.runWorldBatch(userId, validateBody(WorldBatchDto, body) as ToolWorldBatchInput);
       case "character_batch":
         return this.svc.runCharacterBatch(
           userId,
-          body as ToolCharacterBatchInput,
+          validateBody(CharacterBatchDto, body) as ToolCharacterBatchInput,
         );
     }
   }

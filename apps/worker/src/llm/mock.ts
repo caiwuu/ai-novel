@@ -150,6 +150,61 @@ const MOCK_CORE_CHECK = {
   drifted: [],
 };
 
+interface JsonSchema {
+  type?: string | string[];
+  properties?: Record<string, JsonSchema>;
+  required?: string[];
+  items?: JsonSchema;
+  enum?: unknown[];
+  minItems?: number;
+  maxItems?: number;
+  minLength?: number;
+  maxLength?: number;
+  minimum?: number;
+  maximum?: number;
+}
+
+const MOCK_SENTENCE =
+  "夜雨敲打着荒寺的瓦檐，铜铃在风里轻响，他握紧玉佩，终于下定决心推开那扇门。";
+
+/** 按 JSON Schema 生成一份能通过对应 zod 校验的 mock 数据（只覆盖我们 schema 用到的关键字）。 */
+function synthFromSchema(s: JsonSchema | undefined, key: string, idx = 0): unknown {
+  if (!s) return null;
+  if (s.enum?.length) return s.enum[idx % s.enum.length];
+  const type = Array.isArray(s.type) ? s.type.find((t) => t !== "null") : s.type;
+  switch (type) {
+    case "object": {
+      const out: Record<string, unknown> = {};
+      for (const [k, sub] of Object.entries(s.properties ?? {})) out[k] = synthFromSchema(sub, k, idx);
+      return out;
+    }
+    case "array": {
+      const n = Math.max(s.minItems ?? 0, Math.min(s.maxItems ?? 3, 3));
+      return Array.from({ length: n }, (_, i) => synthFromSchema(s.items, key, i));
+    }
+    case "integer":
+    case "number": {
+      const lo = s.minimum ?? 0;
+      const hi = s.maximum ?? lo + 10;
+      return Math.round(lo + (hi - lo) * 0.6);
+    }
+    case "boolean":
+      return idx % 2 === 0;
+    case "string":
+    default: {
+      // 手写的 json_schema 只镜像了 zod 的 minLength，没镜像 max（zod 常有 name ≤ 20 / role ≤ 40）。
+      // 有的连 minLength 也没写。所以取一个落在所有 zod 区间里的长度：正文类 50 字、名字类 6 字。
+      const min = s.minLength ?? 0;
+      const short = /name|title|anchor|label|tag|kind|role|direction|location|storytime|emotion|stage/i.test(key);
+      const target = Math.max(min, short ? 6 : 50);
+      const max = s.maxLength ?? target;
+      let text = `${idx + 1}·${MOCK_SENTENCE}`;
+      while (text.length < target) text += MOCK_SENTENCE;
+      return text.slice(0, Math.min(target, max));
+    }
+  }
+}
+
 function mockBy(req: LLMChatRequest): LLMChatResult {
   // 根据 system prompt 关键字判断要返回哪一份 mock
   const sys = req.messages.find((m) => m.role === "system")?.content ?? "";
@@ -158,7 +213,7 @@ function mockBy(req: LLMChatRequest): LLMChatResult {
   else if (sys.includes("世界观设计师")) payload = MOCK_WORLD_SEED;
   else if (sys.includes("角色卡设计师")) payload = MOCK_CHARACTER_SEED;
   else if (sys.includes("三幕大纲架构师")) payload = MOCK_THREE_ACT;
-  else if (sys.includes("开场设计师")) payload = MOCK_CHAPTER1;
+  else if (sys.includes("网文开场设计师")) payload = MOCK_CHAPTER1; // 注意 inspire_openings 是「网文章节开场设计师」
   else if (sys.includes("章节摘要师")) payload = MOCK_CHAPTER_SUMMARY;
   else if (sys.includes("章节结构分析师")) payload = MOCK_CHAPTER_DIGEST;
   else if (sys.includes("章节体检师")) payload = MOCK_CHAPTER_CHECK;
@@ -166,7 +221,12 @@ function mockBy(req: LLMChatRequest): LLMChatResult {
   else if (sys.includes("世界规则一致性检查师")) payload = MOCK_CONSISTENCY_ISSUES;
   else if (sys.includes("节奏分析师")) payload = MOCK_PACING_CHECK;
   else if (sys.includes("作品内核体检师")) payload = MOCK_CORE_CHECK;
-  else payload = { mock: true };
+  else if (req.responseFormat && req.responseFormat !== "text") {
+    // 没有手写样例的 JSON 任务（inspire_* / continue_variants / extract_hooks /
+    // suggest_scenes / timeline_check …）按请求自带的 json_schema 合成一份合法数据。
+    // 之前这里统一回 { mock: true }，导致 LLM_MOCK=1 时这些功能全部 AI_OUTPUT_INVALID。
+    payload = synthFromSchema(req.responseFormat.schema as JsonSchema, "") as object;
+  } else payload = { mock: true };
 
   return {
     content: JSON.stringify(payload),
