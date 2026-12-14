@@ -1,5 +1,6 @@
 "use client";
 
+import { isComposingEnter } from "@/lib/ime";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   IconTarget,
@@ -40,14 +41,6 @@ const GOAL_MAX_CHARS = 1000;
 /** 选区收藏落库前后端会静默 slice(0, 5000)，超了要先告诉用户 */
 const COLLECT_MAX_CHARS = 5000;
 
-/**
- * 这次回车是不是中文/日文输入法在上屏候选词。
- * Chrome 在 composition 期间按回车会同时派发 keydown{key:"Enter"}，
- * 不拦的话中文用户每选一次词就误触发一次提交。
- */
-function isComposingEnter(e: React.KeyboardEvent): boolean {
-  return e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229;
-}
 
 type AITab = "suggest" | "rewrite" | "inspire" | "polish";
 

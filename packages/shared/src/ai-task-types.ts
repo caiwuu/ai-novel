@@ -60,6 +60,7 @@ export const AI_TASK_TYPES = [
   "tool_outline_gen",
   "tool_world_batch",
   "tool_character_batch",
+  "tool_core_suggest",
 ] as const;
 
 export type AITaskType = (typeof AI_TASK_TYPES)[number];
@@ -128,6 +129,7 @@ export const AI_TASK_CATEGORIES = {
     "tool_outline_gen",
     "tool_world_batch",
     "tool_character_batch",
+    "tool_core_suggest",
   ],
 } as const satisfies Record<string, readonly AITaskType[]>;
 
@@ -312,17 +314,41 @@ export interface ToolCharacterBatchOutput {
 
 // -----------------------------------------------------------------------------
 
+/**
+ * 创建引导第 2 步「AI 帮我填」：一句话故事 → 故事五字段 + 题材 / 风格 / 标签建议。
+ * 之前新作者得对着空白框自己写「内心缺陷」「失败代价」这类抽象概念，是引导里最劝退的一步。
+ */
+export interface ToolCoreSuggestInput {
+  oneLiner: string;
+}
+
+export interface ToolCoreSuggestOutput {
+  desire: string;
+  obstacle: string;
+  flaw: string;
+  conflict: string;
+  cost: string;
+  /** 题材代码（xuanhuan / mystery …，与创建引导的选项一致） */
+  genre: string;
+  /** 风格代码（classic / literary …） */
+  style: string;
+  /** 2-4 个贴合本故事的短标签 */
+  tags: string[];
+}
+
 export type ToolKind =
   | "inspire_seeds"
   | "outline_gen"
   | "world_batch"
-  | "character_batch";
+  | "character_batch"
+  | "core_suggest";
 
 export type ToolOutput =
   | ToolInspireSeedsOutput
   | ToolOutlineGenOutput
   | ToolWorldBatchOutput
-  | ToolCharacterBatchOutput;
+  | ToolCharacterBatchOutput
+  | ToolCoreSuggestOutput;
 
 /** 通用 tool 调用响应（API `POST /tools/<kind>`） */
 export interface ToolRunResponse<T = ToolOutput> {

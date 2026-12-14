@@ -5,6 +5,7 @@ import { ToolsService } from "./tools.service";
 import {
   ERROR_CODES,
   type ToolCharacterBatchInput,
+  type ToolCoreSuggestInput,
   type ToolInspireSeedsInput,
   type ToolKind,
   type ToolOutlineGenInput,
@@ -16,6 +17,7 @@ import { plainToInstance, type ClassConstructor } from "class-transformer";
 import { validateSync } from "class-validator";
 import {
   CharacterBatchDto,
+  CoreSuggestDto,
   InspireSeedsDto,
   OutlineGenDto,
   WorldBatchDto,
@@ -46,6 +48,7 @@ const VALID_KINDS = new Set<ToolKind>([
   "outline_gen",
   "world_batch",
   "character_batch",
+  "core_suggest",
 ]);
 
 @Controller("tools")
@@ -75,6 +78,8 @@ export class ToolsController {
     const { userId } = getTenant(req);
     const k = kind as ToolKind;
     switch (k) {
+      case "core_suggest":
+        return this.svc.runCoreSuggest(userId, validateBody(CoreSuggestDto, body) as ToolCoreSuggestInput);
       case "inspire_seeds":
         return this.svc.runInspireSeeds(userId, validateBody(InspireSeedsDto, body) as ToolInspireSeedsInput);
       case "outline_gen":

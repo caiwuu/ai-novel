@@ -27,7 +27,7 @@ export class DashboardController {
   async get(@Req() req: Request): Promise<DashboardResponse> {
     const { userId } = getTenant(req);
 
-    const [user, today, recentRows, totalsAgg, totalChaptersAgg, totalWorks] =
+    const [user, today, recentRows, totalsAgg, totalChaptersAgg, totalWorks, lastChapter] =
       await Promise.all([
         this.prisma.user.findUnique({ where: { id: userId } }),
         this.prisma.usageDaily.findUnique({
@@ -46,7 +46,38 @@ export class DashboardController {
           where: { deletedAt: null, work: { userId, deletedAt: null } },
         }),
         this.prisma.work.count({ where: { userId, deletedAt: null } }),
+        // 优先「有正文、最近改过」的章：大纲导入会一口气建出十来个空章，
+        // 它们的 updatedAt 最新，但作者真正写到的是前面那章
+        this.prisma.chapter.findFirst({
+          where: { deletedAt: null, wordCount: { gt: 0 }, work: { userId, deletedAt: null } },
+          orderBy: { updatedAt: "desc" },
+          select: {
+            id: true,
+            number: true,
+            title: true,
+            wordCount: true,
+            plainText: true,
+            updatedAt: true,
+            work: { select: { id: true, title: true } },
+          },
+        }),
       ]);
+
+    const continueChapter =
+      lastChapter ??
+      (await this.prisma.chapter.findFirst({
+        where: { deletedAt: null, work: { userId, deletedAt: null } },
+        orderBy: [{ work: { updatedAt: "desc" } }, { order: "asc" }],
+        select: {
+          id: true,
+          number: true,
+          title: true,
+          wordCount: true,
+          plainText: true,
+          updatedAt: true,
+          work: { select: { id: true, title: true } },
+        },
+      }));
 
     const recentIds = recentRows.map((r) => r.id);
     const wordSums = recentIds.length
@@ -76,6 +107,18 @@ export class DashboardController {
         aiCalls: today?.aiCalls ?? 0,
       },
       recent,
+      continueWriting: continueChapter
+        ? {
+            workId: continueChapter.work.id,
+            workTitle: continueChapter.work.title,
+            chapterId: continueChapter.id,
+            chapterNumber: continueChapter.number,
+            chapterTitle: continueChapter.title,
+            wordCount: continueChapter.wordCount,
+            tail: (continueChapter.plainText ?? "").replace(/\s+/g, " ").trim().slice(-80),
+            updatedAt: continueChapter.updatedAt.toISOString(),
+          }
+        : null,
       pinned: [], // M2 引入「钉选」字段后再填；M1 先空数组
       totals: {
         works: totalWorks,

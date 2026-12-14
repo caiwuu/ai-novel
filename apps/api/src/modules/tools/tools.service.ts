@@ -20,6 +20,8 @@ import {  ERROR_CODES,
   type AITaskType,
   type ToolCharacterBatchInput,
   type ToolCharacterBatchOutput,
+  type ToolCoreSuggestInput,
+  type ToolCoreSuggestOutput,
   type ToolInspireSeedsInput,
   type ToolInspireSeedsOutput,
   type ToolKind,
@@ -42,6 +44,7 @@ import {
 } from "./llm-client";
 import {
   buildCharacterBatch,
+  buildCoreSuggest,
   buildInspireSeeds,
   buildOutlineGen,
   buildWorldBatch,
@@ -54,6 +57,7 @@ const TOOL_KIND_TO_TYPE: Record<ToolKind, AITaskType> = {
   outline_gen: "tool_outline_gen",
   world_batch: "tool_world_batch",
   character_batch: "tool_character_batch",
+  core_suggest: "tool_core_suggest",
 };
 
 @Injectable()
@@ -259,6 +263,21 @@ export class ToolsService {
           ...(skipped.length ? { skippedDuplicates: skipped } : {}),
         };
       },
+    );
+  }
+
+  /** 创建引导第 2 步「AI 帮我填」 */
+  async runCoreSuggest(
+    userId: string,
+    input: ToolCoreSuggestInput,
+  ): Promise<ToolRunResponse<ToolCoreSuggestOutput>> {
+    return this.runJsonTool<ToolCoreSuggestOutput>(
+      userId,
+      "core_suggest",
+      input,
+      buildCoreSuggest(input),
+      null,
+      () => MOCK_CORE_SUGGEST,
     );
   }
 
@@ -546,6 +565,7 @@ export class ToolsService {
  */
 export function normalizeToolOutput(kind: ToolKind, json: unknown): unknown {
   if (!json || typeof json !== "object") return json;
+  if (kind === "core_suggest") return json;
 
   // 根级数组 / 别名键 → 归一到各 kind 的规范根键
   if (kind === "inspire_seeds") {
@@ -723,6 +743,17 @@ const MOCK_OUTLINE_GEN = (existingChCount: number): ToolOutlineGenOutput => ({
     },
   ],
 });
+
+const MOCK_CORE_SUGGEST: ToolCoreSuggestOutput = {
+  desire: "查清每具尸体嘴里那枚铜钱的来历，找到失踪的师父",
+  obstacle: "巡捕房探长压着案子，送尸的脚夫一个接一个消失",
+  flaw: "只信死人不信活人，从不开口求人帮忙",
+  conflict: "要查下去就得向活人开口，可他信过的活人都背叛过他",
+  cost: "师父的下落永远成谜，自己的名字被记进送尸人的账",
+  genre: "mystery",
+  style: "deep",
+  tags: ["民国", "入殓师", "连环案"],
+};
 
 const MOCK_WORLD_BATCH: ToolWorldBatchOutput = {
   rules: [

@@ -617,3 +617,67 @@ ${input.hint ? `附加提示：${input.hint}\n` : ""}角色坐标：${compStr}�
 function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
 }
+
+// =============================================================================
+// 5) core_suggest — 一句话故事 → 故事五字段 + 题材 / 风格 / 标签
+// =============================================================================
+
+const CORE_GENRES = ["xuanhuan", "xianxia", "scifi", "fantasy", "urban", "history", "mystery", "wuxia"] as const;
+const CORE_STYLES = ["classic", "literary", "cinematic", "humorous", "epic", "deep"] as const;
+
+const coreField = z.string().min(6).max(120);
+const coreSuggestSchema = z.object({
+  desire: coreField,
+  obstacle: coreField,
+  flaw: coreField,
+  conflict: coreField,
+  cost: coreField,
+  genre: z.enum(CORE_GENRES),
+  style: z.enum(CORE_STYLES),
+  tags: z.array(z.string().min(1).max(8)).min(2).max(4),
+});
+
+const coreStr = { type: "string", minLength: 6, maxLength: 120 };
+const coreSuggestJsonSchema = {
+  type: "object",
+  properties: {
+    desire: coreStr,
+    obstacle: coreStr,
+    flaw: coreStr,
+    conflict: coreStr,
+    cost: coreStr,
+    genre: { type: "string", enum: [...CORE_GENRES] },
+    style: { type: "string", enum: [...CORE_STYLES] },
+    tags: { type: "array", minItems: 2, maxItems: 4, items: { type: "string", minLength: 1, maxLength: 8 } },
+  },
+  required: ["desire", "obstacle", "flaw", "conflict", "cost", "genre", "style", "tags"],
+  additionalProperties: false,
+};
+
+export function buildCoreSuggest(input: { oneLiner: string }): BuiltPrompt {
+  const system = `你是网文开书策划。作者只给了一句话故事，请替他把「故事五字段」写出来，作为他改写的起点。
+
+五字段（每项 15-50 字，写具体的人、物、事，不要写抽象口号）：
+- desire 主角欲望：他具体想得到什么，有明确对象（"查清铜钱从哪来"，不是"追寻真相"）。
+- obstacle 外部阻碍：谁 / 什么在挡他，写出具体的人或势力。
+- flaw 内心缺陷：会实际拖累他的性格弱点，且与欲望相互撕扯；不要"太善良""太执着"这种假缺陷。
+- conflict 核心冲突：欲望与缺陷 / 阻碍之间的两难，一句话写出他必须在什么之间做选择。
+- cost 失败代价：他失败会失去什么具体的东西，要疼。
+
+只从这句话能推出的方向去写，不要加入与它矛盾的设定；它没说的细节可以补，但要贴着它的气质。
+
+另外给出：
+- genre 题材代码：xuanhuan 玄幻 / xianxia 仙侠 / scifi 科幻 / fantasy 奇幻 / urban 都市 / history 历史 / mystery 悬疑 / wuxia 武侠，选最贴的一个。
+- style 风格代码：classic 经典网文（节奏快、爽点密）/ literary 文学风 / cinematic 电影感 / humorous 轻松幽默 / epic 史诗厚重 / deep 深沉内敛。
+- tags：2-4 个贴合这个故事的短标签（每个 2-6 字，如「民国」「入殓师」「连环案」），不要写「热血」「爽文」这种通用词。
+仅输出 JSON。`;
+  return {
+    system,
+    user: `一句话故事：${input.oneLiner.trim()}`,
+    schemaName: "CoreSuggestOutput",
+    schema: coreSuggestJsonSchema,
+    zod: coreSuggestSchema,
+    temperature: 0.7,
+    maxTokens: 900,
+  };
+}

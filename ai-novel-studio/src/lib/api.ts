@@ -47,6 +47,8 @@ import type {
   UpdateWorldTemplateInput,
   ToolCharacterBatchInput,
   ToolCharacterBatchOutput,
+  ToolCoreSuggestInput,
+  ToolCoreSuggestOutput,
   ToolInspireSeedsInput,
   ToolInspireSeedsOutput,
   ToolKind,
@@ -757,6 +759,8 @@ export const apiBackup = {
 };
 
 export const apiTools = {
+  coreSuggest: (body: ToolCoreSuggestInput) =>
+    api.post<ToolRunResponse<ToolCoreSuggestOutput>>("/tools/core_suggest", body),
   inspireSeeds: (body: ToolInspireSeedsInput) =>
     api.post<ToolRunResponse<ToolInspireSeedsOutput>>(
       "/tools/inspire_seeds",
@@ -811,6 +815,8 @@ export type {
   UpdateWorldTemplateInput,
   ToolCharacterBatchInput,
   ToolCharacterBatchOutput,
+  ToolCoreSuggestInput,
+  ToolCoreSuggestOutput,
   ToolInspireSeedsInput,
   ToolInspireSeedsOutput,
   ToolKind,

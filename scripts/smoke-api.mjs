@@ -165,6 +165,11 @@ const LONG = "苏离站在荒寺门口，夜风吹动残破的经幡。燕未央
 
   // --- tools (sync)
   await call("POST", "/tools/inspire_seeds", { genre: "武侠", count: 3 });
+  const cs = await call("POST", "/tools/core_suggest", { oneLiner: "一个只能在雨天开门的旧书店，书会自己回到架上" });
+  check(["desire", "obstacle", "flaw", "conflict", "cost", "genre", "style"].every((k) => typeof cs.json?.output?.[k] === "string"), "core_suggest returns five fields + genre/style");
+  await call("POST", "/tools/core_suggest", { oneLiner: "短" }, 400, "core_suggest too short 400");
+  const dash = await call("GET", "/dashboard");
+  check(dash.json && "continueWriting" in dash.json, "dashboard has continueWriting");
   await call("POST", "/tools/outline_gen", { workId, volumeCount: 1, chaptersPerVolume: 3 });
   await call("POST", "/tools/world_batch", { genre: "武侠", count: 4 });
   await call("POST", "/tools/character_batch", { genre: "武侠", composition: [{ roleType: "hero", count: 1 }, { roleType: "villain", count: 1 }] });

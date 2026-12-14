@@ -27,10 +27,12 @@ import {
 import {
   apiAiTasks,
   apiOnboarding,
+  apiTools,
   ssePathForOnboarding,
   type UpdateOnboardingInput,
 } from "@/lib/api";
 import { errorCodeOf, formatApiError } from "@/lib/format-error";
+import { isComposingEnter } from "@/lib/ime";
 import type {
   SSEEvent,
   AITaskType,
@@ -161,7 +163,8 @@ const initialState: WizardState = {
   flaw: "",
   conflict: "",
   cost: "",
-  genre: "xuanhuan",
+  // 不预选题材：之前默认「玄幻」，写民国悬疑的作者一不留神就带着玄幻进了 AI 生成
+  genre: "",
   labels: [],
   style: "classic",
   title: "",
@@ -1057,7 +1060,7 @@ export default function NewWorkPage() {
       return filledCoreFields >= 3
         ? null
         : `核心设定至少完成 3 项（已完成 ${filledCoreFields} 项）`;
-    if (step === 3) return state.labels.length > 0 ? null : "请至少选 1 个标签";
+    if (step === 3) return state.genre ? null : "请选择题材";
     return null;
   };
 
@@ -1583,6 +1586,36 @@ function Step2({
   state: WizardState;
   update: (p: Partial<WizardState>) => void;
 }) {
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiFilled, setAiFilled] = useState(false);
+  const allCoreFilled = (["desire", "obstacle", "flaw", "conflict", "cost"] as const).every(
+    (k) => state[k].trim().length > 0,
+  );
+
+  // 只填空着的格子：作者已经写了的不覆盖。题材 / 风格 / 标签作为第 3 步的预选，
+  // 作者已经选过的同样不覆盖
+  async function aiFill() {
+    setAiBusy(true);
+    setAiError(null);
+    try {
+      const { output: o } = await apiTools.coreSuggest({ oneLiner: state.oneLiner });
+      const patch: Partial<WizardState> = {};
+      (["desire", "obstacle", "flaw", "conflict", "cost"] as const).forEach((k) => {
+        if (!state[k].trim()) patch[k] = o[k].slice(0, CORE_FIELD_MAX);
+      });
+      if (!state.genre) patch.genre = o.genre;
+      if (state.style === "classic") patch.style = o.style;
+      if (state.labels.length === 0) patch.labels = o.tags.slice(0, 5);
+      update(patch);
+      setAiFilled(true);
+    } catch (e) {
+      setAiError(formatApiError(e, { fallback: "AI 填写失败，请重试或自己填写" }));
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   const fields: {
     key: keyof Pick<
       WizardState,
@@ -1626,10 +1659,36 @@ function Step2({
 
   return (
     <div>
-      <h1 className="text-[28px] font-semibold tracking-tight">核心设定</h1>
-      <p className="text-[13px] text-text-soft mt-2">
-        构建角色驱动的张力模型，至少完成 3 项即可继续
-      </p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-[28px] font-semibold tracking-tight">核心设定</h1>
+          <p className="text-[13px] text-text-soft mt-2">
+            构建角色驱动的张力模型，至少完成 3 项即可继续
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={aiFill}
+          disabled={aiBusy || allCoreFilled}
+          title={allCoreFilled ? "五项都已填写；想让 AI 重写某一项，先清空它" : undefined}
+          className="mt-1 shrink-0 inline-flex items-center gap-1.5 px-3.5 h-9 rounded-lg bg-brand text-white text-[13px] font-medium hover:opacity-90 disabled:opacity-60"
+        >
+          <IconSparkle width={14} height={14} />
+          {aiBusy
+            ? "AI 正在起草…（约 10 秒）"
+            : allCoreFilled
+              ? "五项已填好"
+              : aiFilled
+                ? "起草空着的项"
+                : "AI 帮我填"}
+        </button>
+      </div>
+      {aiError && <p className="mt-2 text-[12px] text-danger">{aiError}</p>}
+      {aiFilled && !aiError && (
+        <p className="mt-2 text-[12px] text-text-mute">
+          已按你的一句话故事起草（你写过的项没有改动），题材和标签也在下一步预选好了。改成你自己的说法效果更好。
+        </p>
+      )}
 
       <div className="mt-7 grid grid-cols-2 gap-4">
         {fields.map((f) => {
@@ -1673,15 +1732,14 @@ function Step2({
           );
         })}
 
-        {/* AI 体检卡 */}
+        {/* 提示卡：之前写「写好后我会帮你校验」，但并没有任何校验——换成如实的说明 */}
         <div className="p-4 rounded-xl border border-dashed border-brand/40 bg-brand-50/40 col-span-2 flex items-start gap-3">
           <div className="w-8 h-8 rounded-lg bg-brand text-white grid place-items-center shrink-0">
             <IconSparkle width={14} height={14} />
           </div>
           <div className="text-[12.5px] text-text-soft leading-relaxed">
-            <span className="font-medium text-text">AI 张力模型体检：</span>{" "}
-            写好后我会帮你校验「欲望 / 外部阻碍 / 内部缺陷」是否齐全，以及是否构成真正的撕扯。
-            正式开写时随时可在「构思 → 故事内核」页修改。
+            这五项决定了 AI 之后写出来的东西往哪个方向走。不知道怎么写，就先让 AI 按你的一句话故事起个草稿再改。
+            正式开写后随时可在「构思 → 故事内核」页修改。
           </div>
         </div>
       </div>
@@ -1697,6 +1755,16 @@ function Step3({
   state: WizardState;
   update: (p: Partial<WizardState>) => void;
 }) {
+  const [customTag, setCustomTag] = useState("");
+  // 标签池是通用网文标签（热血 / 无敌流…），写悬疑、文艺的作者找不到合适的——允许自己填
+  const addCustomTag = () => {
+    const t = customTag.trim().slice(0, 8);
+    if (!t || state.labels.includes(t) || state.labels.length >= 5) return;
+    update({ labels: [...state.labels, t] });
+    setCustomTag("");
+  };
+  // AI 起草或自己填的、不在预设池里的标签，也要显示出来才能取消
+  const extraLabels = state.labels.filter((l) => !labelPool.includes(l));
   const toggleLabel = (lbl: string) => {
     const has = state.labels.includes(lbl);
     update({
@@ -1747,11 +1815,11 @@ function Step3({
         <div className="flex items-center mb-3">
           <span className="text-[13px] font-semibold">补充标签</span>
           <span className="ml-2 text-[11.5px] text-text-mute">
-            选 1-5 个 ({state.labels.length}/5)
+            选填，最多 5 个 ({state.labels.length}/5)
           </span>
         </div>
         <div className="flex flex-wrap gap-2">
-          {labelPool.map((lbl) => {
+          {[...extraLabels, ...labelPool].map((lbl) => {
             const active = state.labels.includes(lbl);
             // 满 5 个后未选中的直接禁掉：之前是静默 no-op，用户只会以为按钮坏了
             const capped = !active && state.labels.length >= 5;
@@ -1773,6 +1841,26 @@ function Step3({
               </button>
             );
           })}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              addCustomTag();
+            }}
+            className="inline-flex items-center gap-1"
+          >
+            <input
+              value={customTag}
+              onChange={(e) => setCustomTag(e.target.value)}
+              onKeyDown={(e) => {
+                // 中文输入法用回车上屏，那一下不能当成「添加」
+                if (e.key === "Enter" && isComposingEnter(e)) e.preventDefault();
+              }}
+              maxLength={8}
+              disabled={state.labels.length >= 5}
+              placeholder="自定义标签，回车添加"
+              className="w-36 px-3 py-1.5 rounded-full text-[12px] border border-dashed border-border bg-panel focus:border-brand focus:outline-none disabled:opacity-50"
+            />
+          </form>
         </div>
       </div>
 

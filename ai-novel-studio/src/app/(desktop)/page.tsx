@@ -16,7 +16,8 @@ import {
 import { WorkCardMenu } from "@/components/WorkCardMenu";
 import { useToolsHost } from "@/components/tools/ToolsHost";
 import { WorkCover } from "@/components/WorkCover";
-import { type WorkSummary } from "@/lib/api";
+import { type DashboardResponse, type WorkSummary } from "@/lib/api";
+import { chapterLabel } from "@/lib/chapter-label";
 import {
   refreshTodayStats,
   useTodayStatsState,
@@ -89,23 +90,31 @@ export default function DashboardPage() {
         </div>
       ) : !data ? (
         <>
-          <SectionSkeleton title="最近创作" />
+          <SectionSkeleton title="继续写作" />
           <SectionSkeleton title="最近更新" />
         </>
       ) : (
         <>
-          <section>
-            <SectionHeader
-              title="最近创作"
-              actionLabel="查看全部"
-              actionHref="/works"
-            />
-            <div className="grid grid-cols-4 gap-4 items-stretch">
-              {recentAll.slice(0, 3).map((w) => (
-                <RecentCard key={w.id} work={w} onDeleted={handleWorkDeleted} />
-              ))}
-              <NewWorkCard />
-            </div>
+          {/* 第一屏：回到上次写的地方。之前这里是「最近创作」3 张卡，
+              和下面「最近更新」是同一批作品，作者要找上次写到哪还得再点两三下 */}
+          <section className="grid grid-cols-4 gap-4 items-stretch">
+            {data.continueWriting &&
+            !deletedIds.includes(data.continueWriting.workId) ? (
+              <ContinueCard
+                greeting={data.greeting}
+                item={data.continueWriting}
+              />
+            ) : (
+              <div className="col-span-3 bg-panel rounded-2xl shadow-sm px-6 py-8 flex flex-col justify-center">
+                <div className="text-[18px] font-semibold text-text">
+                  {data.greeting.name}，开始你的第一部小说吧
+                </div>
+                <div className="text-[13px] text-text-soft mt-1.5">
+                  写一句话故事，AI 帮你起草设定、角色和三幕大纲，几分钟后就能动笔。
+                </div>
+              </div>
+            )}
+            <NewWorkCard />
           </section>
 
           <section>
@@ -219,28 +228,6 @@ export default function DashboardPage() {
   );
 }
 
-function SectionHeader({
-  title,
-  actionLabel,
-  actionHref,
-}: {
-  title: string;
-  actionLabel: string;
-  actionHref: string;
-}) {
-  return (
-    <div className="flex items-center mb-3">
-      <h2 className="text-[16px] font-semibold tracking-tight">{title}</h2>
-      <Link
-        href={actionHref}
-        className="ml-auto flex items-center gap-1 text-[12.5px] text-text-soft hover:text-brand transition-colors px-2.5 py-1 rounded border border-border bg-panel"
-      >
-        {actionLabel}
-        <IconChevronRight width={12} height={12} />
-      </Link>
-    </div>
-  );
-}
 
 function SectionSkeleton({ title }: { title: string }) {
   return (
@@ -331,6 +318,52 @@ function RecentCard({
         >
           上次编辑 {relativeTime(work.lastEditAt)}
         </div>
+      </div>
+    </Link>
+  );
+}
+
+function ContinueCard({
+  greeting,
+  item,
+}: {
+  greeting: DashboardResponse["greeting"];
+  item: NonNullable<DashboardResponse["continueWriting"]>;
+}) {
+  const href = `/write?work=${encodeURIComponent(item.workId)}&chapter=${encodeURIComponent(item.chapterId)}`;
+  return (
+    <Link
+      href={href}
+      className="group col-span-3 bg-panel rounded-2xl shadow-sm hover:shadow-md transition-shadow px-6 py-5 flex flex-col"
+    >
+      <div className="text-[12.5px] text-text-mute">
+        {greeting.name}，{greeting.subtitle}
+      </div>
+      <div className="mt-2 flex items-baseline gap-2 min-w-0">
+        <span className="text-[18px] font-semibold text-text truncate">
+          {item.workTitle}
+        </span>
+        <span className="text-[13px] text-text-soft shrink-0">
+          {chapterLabel(item.chapterNumber, item.chapterTitle, { maxTitle: 16 })}
+        </span>
+      </div>
+      <div className="mt-3 flex-1 text-[13px] leading-relaxed text-text-soft">
+        {item.tail ? (
+          <>
+            <span className="text-text-mute">上次写到：</span>…{item.tail}
+          </>
+        ) : (
+          <span className="text-text-mute">这一章还是空的，从开头写起。</span>
+        )}
+      </div>
+      <div className="mt-4 flex items-center gap-3">
+        <span className="inline-flex items-center gap-1.5 px-4 h-9 rounded-lg bg-brand text-white text-[13px] font-medium group-hover:opacity-90">
+          <IconEdit width={14} height={14} />
+          继续写作
+        </span>
+        <span className="text-[12px] text-text-mute">
+          本章 {formatWords(item.wordCount)} 字 · {relativeTime(item.updatedAt)}编辑
+        </span>
       </div>
     </Link>
   );

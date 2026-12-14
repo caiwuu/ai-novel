@@ -308,6 +308,21 @@ export interface DashboardResponse {
   recent: WorkSummary[];
   pinned: WorkSummary[];
   totals: { works: number; chapters: number; words: number };
+  /**
+   * 最近编辑的那一章：工作台第一屏「继续写作」的落点。
+   * 之前工作台顶部和下方列的是同一批作品，回到上次写的位置还得点两三下。
+   */
+  continueWriting?: {
+    workId: string;
+    workTitle: string;
+    chapterId: string;
+    chapterNumber: number;
+    chapterTitle: string;
+    wordCount: number;
+    /** 正文最后约 80 字，帮作者想起写到哪 */
+    tail: string;
+    updatedAt: string;
+  } | null;
 }
 
 // ----- 创建作品入参（§2.10 POST /works） -----

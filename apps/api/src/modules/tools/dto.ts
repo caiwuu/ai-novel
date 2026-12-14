@@ -9,6 +9,7 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from "class-validator";
 
@@ -42,6 +43,10 @@ export class OutlineGenDto {
   @IsOptional() @IsInt() @Min(1) @Max(3) volumeCount?: number;
   @IsOptional() @IsInt() @Min(1) @Max(30) chaptersPerVolume?: number;
   @IsOptional() @IsString() @MaxLength(500) hint?: string;
+}
+
+export class CoreSuggestDto {
+  @IsString() @MinLength(6) @MaxLength(300) oneLiner!: string;
 }
 
 export class WorldBatchDto {
