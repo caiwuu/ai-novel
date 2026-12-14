@@ -25,6 +25,7 @@ import {
   type ToolOutlineGenOutput,
   type ToolRunResponse,
   type ToolWorldBatchOutput,
+  type VolumeSummary,
   type WorkSummary,
 } from "@/lib/api";
 import { formatApiError } from "@/lib/format-error";
@@ -583,6 +584,21 @@ function OutlineGenResult({
     (s, v) => s + v.chapters.length,
     0,
   );
+  // 作品已有的卷（按 order）。生成结果的卷序号 number 对应这里的第 number 卷：
+  // 续写卷一剩下的章就并进卷一，不再在卷三后面另起一个「卷四」
+  const [existingVols, setExistingVols] = useState<VolumeSummary[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    apiVolumes
+      .listByWork(workId)
+      .then((vs) => alive && setExistingVols([...vs].sort((a, b) => a.order - b.order)))
+      .catch(() => alive && setExistingVols([]));
+    return () => {
+      alive = false;
+    };
+  }, [workId]);
+  const targetOf = (num: number) => existingVols?.[num - 1] ?? null;
+  const mergeCount = output.volumes.filter((v) => targetOf(v.number)).length;
 
   async function runImport() {
     setImporting(true);
@@ -593,7 +609,8 @@ function OutlineGenResult({
     try {
       for (; volIdx < output.volumes.length; volIdx++, chIdx = 0) {
         const vol = output.volumes[volIdx];
-        let volumeId = volumeIdsRef.current[volIdx];
+        let volumeId = volumeIdsRef.current[volIdx] ?? targetOf(vol.number)?.id;
+        if (volumeId) volumeIdsRef.current[volIdx] = volumeId;
         if (!volumeId) {
           const created = await apiVolumes.create(workId, {
             title: vol.title.slice(0, 80),
@@ -679,7 +696,10 @@ function OutlineGenResult({
       )}
       {imported && (
         <div className="p-3 rounded-lg bg-green-50 border border-green-200 text-[13px] text-green-700">
-          已导入 {imported.volumes} 卷 {imported.chapters} 章
+          已导入 {imported.chapters} 章
+          {output.volumes.length > mergeCount
+            ? `，新建 ${output.volumes.length - mergeCount} 卷`
+            : ""}
           <a
             href={`/outline?work=${workId}`}
             className="ml-2 underline hover:opacity-80"
@@ -690,8 +710,17 @@ function OutlineGenResult({
       )}
       {!imported && (
         <p className="text-[11.5px] text-text-mute leading-relaxed">
-          导入会在作品末尾新建 {output.volumes.length} 个卷并把 {totalChapters}{" "}
-          章按卷归位；每章的 logline 与冲突写入「本章目标」，不会占用章节摘要。
+          {mergeCount > 0
+            ? `${totalChapters} 章会接在已有的${output.volumes
+                .filter((v) => targetOf(v.number))
+                .map((v) => `「${targetOf(v.number)!.title}」`)
+                .join("")}末尾${
+                output.volumes.length > mergeCount
+                  ? `，另新建 ${output.volumes.length - mergeCount} 个卷`
+                  : ""
+              }；`
+            : `导入会在作品末尾新建 ${output.volumes.length} 个卷并把 ${totalChapters} 章按卷归位；`}
+          每章的 logline 与冲突写入「本章目标」，不会占用章节摘要。
         </p>
       )}
       <div className="flex justify-end gap-2 pt-2">
@@ -713,7 +742,9 @@ function OutlineGenResult({
                 ? progress > 0
                   ? `继续导入（剩余 ${totalChapters - progress} 章）`
                   : "重试导入"
-                : `导入 ${output.volumes.length} 卷 ${totalChapters} 章`}
+                : output.volumes.length > mergeCount
+                  ? `导入 ${totalChapters} 章（新建 ${output.volumes.length - mergeCount} 卷）`
+                  : `导入 ${totalChapters} 章`}
           </button>
         )}
       </div>

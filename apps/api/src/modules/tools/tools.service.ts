@@ -143,6 +143,17 @@ export class ToolsService {
           select: { name: true, roleType: true, intro: true },
           take: 12,
         },
+        volumes: {
+          where: { deletedAt: null },
+          orderBy: { order: "asc" },
+          select: {
+            title: true,
+            description: true,
+            order: true,
+            targetChapters: true,
+            _count: { select: { chapters: { where: { deletedAt: null } } } },
+          },
+        },
       },
     });
     if (!work) {
@@ -165,6 +176,13 @@ export class ToolsService {
         summary: c.summary,
       })),
       characters: work.characters,
+      volumes: work.volumes.map((v) => ({
+        order: v.order,
+        title: v.title,
+        description: v.description,
+        targetChapters: v.targetChapters,
+        writtenChapters: v._count.chapters,
+      })),
     });
     return this.runJsonTool<ToolOutlineGenOutput>(
       userId,

@@ -473,7 +473,7 @@ function ContextTabContent({
         {/* 当前章 */}
         <Section
           icon={<IconTarget width={14} height={14} className="text-brand" />}
-          title={`第${ctx.chapter.number}章 · ${ctx.chapter.title}`}
+          title={formatChapterLabel(ctx.chapter.number, ctx.chapter.title)}
         >
           <div className="text-[12.5px] space-y-1.5">
             <KV label="字数" value={`${wordCount.toLocaleString()} 字`} />

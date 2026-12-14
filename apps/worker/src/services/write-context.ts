@@ -188,11 +188,13 @@ export async function loadWriteContext(
         contentHash: true,
       },
     }),
-    // M7.4c：素材库（本作品 + 全局），pinned 优先，最多 3 条
+    // M7.4c：素材库，pinned 优先，最多 3 条。
+    // 全局素材（没绑作品）只有置顶的才注入：否则写民国悬疑也会把测试时存的
+    // 「七星龙渊 / 江湖客栈」当笔法参考塞给模型。绑定本作品的素材照常用。
     prisma.materialItem.findMany({
       where: {
         userId: work.userId,
-        OR: [{ workId: chapter.workId }, { workId: null }],
+        OR: [{ workId: chapter.workId }, { workId: null, pinned: true }],
       },
       orderBy: [{ pinned: "desc" }, { usageCount: "desc" }, { updatedAt: "desc" }],
       take: 3,

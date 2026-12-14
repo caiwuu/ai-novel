@@ -238,7 +238,7 @@ export default function MaterialPage() {
         <div className="flex-1">
           <h1 className="text-[18px] font-semibold text-text">素材库</h1>
           <p className="text-[12.5px] text-text-mute">
-            跨作品复用的场景、道具、台词模板，AI 续写时可作为低权重参考
+            跨作品复用的场景、道具、台词模板。绑定作品的素材会在该作品 AI 续写时作为笔法参考；不绑作品的全局素材置顶后才会用于所有作品
           </p>
         </div>
         <button

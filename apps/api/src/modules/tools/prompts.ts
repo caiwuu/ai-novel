@@ -136,19 +136,30 @@ interface OutlineContext {
   existingChapters: Array<{ number: number; title: string; summary?: string | null }>;
   /** 已有角色：不给的话模型只会写「主角」，也可能另造一个与现有角色同职位的人 */
   characters?: Array<{ name: string; roleType: string; intro: string | null }>;
+  /**
+   * 已有分卷（按 order）。创建引导会一次建好三卷（三幕），之前生成器不知道它们，
+   * 每次都另起新卷：卷一只有 1 章，第 2-10 章的规划却落进了排在卷三后面的「卷四」。
+   */
+  volumes?: Array<{
+    order: number;
+    title: string;
+    description: string | null;
+    targetChapters: number | null;
+    writtenChapters: number;
+  }>;
 }
 
 const outlineGenSchema = z.object({
   volumes: z
     .array(
       z.object({
-        number: z.number().int().min(1).max(10),
+        number: z.number().int().min(1).max(50),
         title: z.string().min(2).max(40),
         positioning: z.string().min(1).max(300),
         chapters: z
           .array(
             z.object({
-              number: z.number().int().min(1).max(200),
+              number: z.number().int().min(1).max(5000),
               title: z.string().min(2).max(40),
               logline: z.string().min(1).max(200),
               conflict: z.string().min(1).max(120),
@@ -172,7 +183,7 @@ const outlineGenJsonSchema = {
       items: {
         type: "object",
         properties: {
-          number: { type: "integer", minimum: 1, maximum: 10 },
+          number: { type: "integer", minimum: 1, maximum: 50 },
           title: { type: "string", minLength: 2, maxLength: 40 },
           positioning: { type: "string", minLength: 1, maxLength: 300 },
           chapters: {
@@ -182,7 +193,7 @@ const outlineGenJsonSchema = {
             items: {
               type: "object",
               properties: {
-                number: { type: "integer", minimum: 1, maximum: 200 },
+                number: { type: "integer", minimum: 1, maximum: 5000 },
                 title: { type: "string", minLength: 2, maxLength: 40 },
                 logline: { type: "string", minLength: 1, maxLength: 200 },
                 conflict: { type: "string", minLength: 1, maxLength: 120 },
@@ -221,6 +232,24 @@ export function buildOutlineGen(
         .slice(0, 12)
         .map((c) => `  - ${c.name}（${ROLE_ZH[c.roleType] ?? c.roleType}）${c.intro ? "：" + c.intro.slice(0, 50) : ""}`)
         .join("\n")}`
+    : "";
+
+  // 续写落点：最后一章所在的卷；作品还没有章时落在第一卷
+  const vols = ctx.volumes ?? [];
+  const lastVolIdx = (() => {
+    for (let i = vols.length - 1; i >= 0; i--) if (vols[i].writtenChapters > 0) return i;
+    return 0;
+  })();
+  const volumeNote = vols.length
+    ? `\n已有分卷（按顺序；number 即卷序号）：\n${vols
+        .map(
+          (v, i) =>
+            `  ${i + 1}. ${v.title}（已写 ${v.writtenChapters} 章${v.targetChapters ? ` / 计划 ${v.targetChapters} 章` : ""}）${v.description ? "：" + v.description.slice(0, 160) : ""}`,
+        )
+        .join("\n")}
+接续规则：第一卷请输出第 ${lastVolIdx + 1} 卷「${vols[lastVolIdx].title}」**剩下的章节**——number 填 ${lastVolIdx + 1}，title 沿用原卷名，
+章节按这一卷的描述往下推进；若要生成多卷，后面的卷依次对应已有的第 ${lastVolIdx + 2}、${lastVolIdx + 3}… 卷（沿用卷名、按描述展开），
+超出已有卷数才新起一卷。不要把已有卷的情节挪到别的卷里去写。`
     : "";
 
   const system = `你是中文网文资深策划，擅长把作品的"故事内核"展开成可执行的 N 卷 M 章大纲。
@@ -272,7 +301,7 @@ export function buildOutlineGen(
     ctx.coreCost ? `失败代价：${ctx.coreCost}` : null,
   ].filter(Boolean) as string[];
 
-  const user = `${fields.join("\n")}${charNote}${existingNote}
+  const user = `${fields.join("\n")}${charNote}${volumeNote}${existingNote}
 
 ${input.hint ? `用户附加指引：${input.hint}\n` : ""}
 请生成 ${volCount} 卷，每卷 ${chPerVol} 章（共 ${totalCh} 章）的大纲。`;

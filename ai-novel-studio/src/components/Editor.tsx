@@ -63,7 +63,9 @@ interface AICard {
 
 const aiTabPlaceholder: Record<AITab, string> = {
   // ⌘K 的监听只挂在桌面壳上，写作页按了什么都不会发生，不要在这里承诺
-  suggest: "告诉 AI 你想要什么改进",
+  // 输入了要求 = 改写光标所在段落（或选区）；留空回车 = 续写下一段。
+  // 之前这里写「改进」，回车却跑续写——作者说「写得更阴森」，AI 在文末又接了一段
+  suggest: "说说怎么改光标所在段落，如「写得更阴森」；留空回车则续写",
   rewrite: "描述你想续写的方向，例如「让父亲掀桌子」",
   inspire: "描述你的瓶颈，比如「想不到反派的反击」",
   // 作用域是"光标所在段落"（D24），不是整章
@@ -1141,6 +1143,11 @@ export function Editor({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                // 建议 Tab：有要求就按要求改写当前段落，空着才续写
+                if (activeAITab === "suggest" && hint.trim()) {
+                  runTask("bubble_rewrite");
+                  return;
+                }
                 const accent = aiTabCards[activeAITab].find((c) => c.accent);
                 if (!accent?.taskType) return;
                 // 回车是最容易误触的入口，而润色 Tab 的主按钮是破坏性的

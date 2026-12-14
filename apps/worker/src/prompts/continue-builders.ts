@@ -304,7 +304,16 @@ ${fmtSceneTrail(wc.recentScenes)}
 ${fmtBeats(wc.chapterBeats)}
 ${fmtFores(wc.openForeshadows)}${fmtMaterials(wc.materials)}
 
-当前章：第${wc.chapter.number}章 · ${wc.chapter.title}（章目标：${wc.chapter.goal || "无"}）
+当前章：第${wc.chapter.number}章 · ${wc.chapter.title}（本章计划：${wc.chapter.goal || "无"}）
+${
+  wc.chapter.goal
+    ? "「本章计划」是这一整章从头到尾要走完的路线，不是已经发生的事。只写光标处该写的那一步，不要跳到计划里还没写到的后段事件。\n"
+    : ""
+}${
+  !(wc.chapter.cursorPrefix || "").trim() && !wc.currentScene?.text
+    ? "【本章还没有任何正文，你写的是本章第一段】从本章计划里**第一个**事件开始，直接落在那个场景里。不要从计划的中段或结尾写起，也不要先写背景介绍。\n"
+    : ""
+}
 ${
   // 有 currentScene 时不再单独打印 cursorPrefix：
   // 它会把上一场和本场的文字连着显示，等于把刚划好的场景边界又抹掉；

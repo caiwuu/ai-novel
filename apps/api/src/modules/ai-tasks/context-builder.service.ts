@@ -515,7 +515,8 @@ export class ContextBuilderService {
    */
   private async loadMaterials(userId: string, workId: string) {
     const items = await this.prisma.materialItem.findMany({
-      where: { userId, OR: [{ workId }, { workId: null }] },
+      // 与 worker 一致：全局素材只有置顶的才进上下文
+      where: { userId, OR: [{ workId }, { workId: null, pinned: true }] },
       orderBy: [
         { pinned: "desc" },
         { usageCount: "desc" },

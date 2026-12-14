@@ -377,7 +377,8 @@ export class OnboardingService {
           volumeId: volumeOne.id,
           order: 1,
           number: 1,
-          title: "第1章 序章",
+          // 章号由界面拼（「第1章 · 序章」），标题里再写一遍就成了「第1章 · 第1章 序章」
+          title: "序章",
           status: "draft",
           goal: draft.generatedSummary ?? draft.oneLiner,
         },
@@ -438,11 +439,14 @@ export class OnboardingService {
             id: newId("ins"),
             userId,
             workId: work.id,
-            kind: "opening",
+            // 书名不是正文素材：存成「已归档」，留在灵感库里备查，
+            // 但不进写作页「未用灵感 · 一键插回正文」——否则新书第一章就提示把书名插进正文
+            kind: "custom",
             title: t,
             content: `创建引导未选用的书名候选：《${t}》`,
+            tags: ["备选书名"],
             source: "ai",
-            status: "unused",
+            status: "archived",
           })),
         });
       }

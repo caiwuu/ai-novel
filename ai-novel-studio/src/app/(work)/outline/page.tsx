@@ -32,6 +32,7 @@ import {
 import type { ChapterStatus } from "@ai-novel/shared";
 import { SceneBoard } from "@/components/outline/SceneBoard";
 import { StructureView } from "@/components/outline/StructureView";
+import { useToolsHost } from "@/components/tools/ToolsHost";
 
 const VIEW_MODE_KEY = "ai-novel-outline-view";
 type View = "chapter" | "volume" | "scene" | "structure";
@@ -124,6 +125,12 @@ function OutlineInner() {
     void reload();
   }, [workId, reload]);
 
+  // 规划后续章节是新书最自然的下一步，入口不能只藏在工作台
+  const { open: openTool, host: toolsHost } = useToolsHost({
+    defaultWorkId: workId ?? undefined,
+    onImported: () => void reload(),
+  });
+
   const volumesWithChapters = useMemo(() => {
     if (!volumes) return [];
     return volumes.map((v) => ({
@@ -197,6 +204,14 @@ function OutlineInner() {
                 );
               })}
             </div>
+            {workId && (
+              <button
+                onClick={() => openTool("outline_gen", workId)}
+                className="text-[12px] px-3 py-1.5 border border-brand/40 text-brand hover:bg-brand-soft rounded-md"
+              >
+                AI 规划后续章节
+              </button>
+            )}
             <button
               onClick={() => setCreatingVolume(true)}
               className="text-[12px] px-3 py-1.5 bg-brand text-white hover:bg-brand-strong rounded-md flex items-center gap-1"
@@ -206,6 +221,7 @@ function OutlineInner() {
             </button>
           </div>
         </div>
+        {toolsHost}
 
         {volumesWithChapters.length === 0 && (
           <div className="bg-panel rounded-xl shadow-sm p-10 text-center">
