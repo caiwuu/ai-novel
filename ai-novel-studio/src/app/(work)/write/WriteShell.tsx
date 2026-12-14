@@ -1,6 +1,7 @@
 "use client";
 
 import { setLiveWordCountMode } from "@/lib/pm-plaintext";
+import { useShortcut } from "@/lib/shortcuts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -102,7 +103,7 @@ export function WriteShell() {
     if (!workId) router.replace("/works");
   }, [workId, router]);
 
-  // 专注模式：从 localStorage 恢复 + ⌘. / Ctrl+. 切换
+  // 专注模式：从 localStorage 恢复 + 快捷键（默认 ⌘. / Ctrl+.，可在设置里改）切换
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -112,26 +113,18 @@ export function WriteShell() {
     } catch {
       // ignore
     }
-    const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === ".") {
-        e.preventDefault();
-        setFocusMode((v) => {
-          const next = !v;
-          try {
-            window.localStorage.setItem(
-              "ai-novel:write-focus-mode",
-              next ? "1" : "0",
-            );
-          } catch {
-            // ignore
-          }
-          return next;
-        });
-      }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
   }, []);
+  useShortcut("focusMode", () => {
+    setFocusMode((v) => {
+      const next = !v;
+      try {
+        window.localStorage.setItem("ai-novel:write-focus-mode", next ? "1" : "0");
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  });
 
   const toggleFocusMode = useCallback(() => {
     setFocusMode((v) => {
@@ -498,17 +491,7 @@ export function WriteShell() {
   // 用 capture 阶段注册：TopBar 有一个"没有页面级处理时才提示无需保存"的全局兜底，
   // 它靠 defaultPrevented 让位，而它的 effect 注册得比这里早（layout 子树先于 page），
   // 冒泡阶段会抢在前面弹出与实际行为相反的提示。
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && (e.key === "s" || e.key === "S")) {
-        e.preventDefault();
-        void flushPending();
-      }
-    };
-    window.addEventListener("keydown", handler, { capture: true });
-    return () =>
-      window.removeEventListener("keydown", handler, { capture: true });
-  }, [flushPending]);
+  useShortcut("save", () => void flushPending(), { capture: true });
 
   // ---- 5) 切章节：先把待保存的 flush 掉
   const handleChapterSelect = useCallback(

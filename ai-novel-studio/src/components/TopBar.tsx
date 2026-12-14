@@ -29,6 +29,8 @@ import { useTheme } from "@/lib/theme-context";
 import { CommandPalette } from "./CommandPalette";
 import { BackupImport } from "./BackupImport";
 import { setLiveWordCountMode } from "@/lib/pm-plaintext";
+import { comboKeys, useShortcut, useShortcutBinding } from "@/lib/shortcuts";
+import { ShortcutSettings } from "./ShortcutSettings";
 import {
   IconLogo,
   IconChevronDown,
@@ -63,25 +65,15 @@ export function TopBar() {
 
   // (work) 路由组此前没有任何全局按键监听，⌘K 会被浏览器抢去聚焦地址栏、
   // ⌘S 会弹出"存储网页"对话框——后者对写作软件尤其容易让人以为稿子没存上。
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
-      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
-      const key = e.key.toLowerCase();
-      if (key === "k") {
-        e.preventDefault();
-        setPaletteOpen((v) => !v);
-      } else if (key === "s") {
-        // 全局兜底：只在当前页没有自己的 ⌘S 处理时才走到这里
-        // （写作页在 capture 阶段就 preventDefault 并真的保存了）。
-        // 拦下来是为了不弹浏览器的"存储网页"——那对写作软件是最糟的默认行为。
-        e.preventDefault();
-        setHint({ id: Date.now(), text: "本页内容会自动保存，无需 ⌘S" });
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // 绑定可在「设置 → 快捷键」修改，见 lib/shortcuts.ts
+  useShortcut("palette", () => setPaletteOpen((v) => !v), { respectDefaultPrevented: true });
+  // 全局兜底：只在当前页没有自己的「保存」处理时才走到这里
+  // （写作页在 capture 阶段就 preventDefault 并真的保存了）。
+  useShortcut(
+    "save",
+    () => setHint({ id: Date.now(), text: "本页内容会自动保存，无需手动保存" }),
+    { respectDefaultPrevented: true },
+  );
 
   useEffect(() => {
     if (!hint) return;
@@ -1312,11 +1304,7 @@ function SettingsBody({ active }: { active: SettingsTab }) {
         </>
       )}
 
-      {active === "shortcut" && (
-        <div className="text-[12.5px] text-text-mute">
-          快捷键自定义功能即将推出。当前快捷键见「帮助 → 快捷键速查」。
-        </div>
-      )}
+      {active === "shortcut" && <ShortcutSettings />}
 
       {active === "appearance" && (
         <>
@@ -2034,23 +2022,29 @@ export function HelpMenu() {
  */
 function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   useEscapeClose(true, onClose);
+  // 读当前绑定：用户在「设置 → 快捷键」改过的，这里同步显示
+  const palette = useShortcutBinding("palette");
+  const focus = useShortcutBinding("focusMode");
+  const save = useShortcutBinding("save");
+  const cont = useShortcutBinding("aiContinue");
   const groups: { title: string; rows: { keys: string[]; desc: string }[] }[] = [
     {
       title: "全局",
       rows: [
-        { keys: ["⌘", "K"], desc: "唤起命令面板：搜作品 / 章节正文 / 角色 / 设定" },
+        { keys: comboKeys(palette), desc: "唤起命令面板：搜作品 / 章节正文 / 角色 / 设定" },
         { keys: ["esc"], desc: "关闭弹窗 / 下拉 / 命令面板" },
       ],
     },
     {
       title: "写作页",
       rows: [
-        { keys: ["⌘", "."], desc: "切换专注模式" },
-        { keys: ["⌘", "S"], desc: "立即保存当前章节（正文本来也会自动保存）" },
-        { keys: ["⌘", "B"], desc: "加粗" },
-        { keys: ["⌘", "I"], desc: "斜体" },
-        { keys: ["⌘", "Z"], desc: "撤销" },
-        { keys: ["⇧", "⌘", "Z"], desc: "重做" },
+        { keys: comboKeys(focus), desc: "切换专注模式" },
+        { keys: comboKeys(save), desc: "立即保存当前章节（正文本来也会自动保存）" },
+        { keys: comboKeys(cont), desc: "AI 续写一段（从光标处）" },
+        { keys: comboKeys("mod+b"), desc: "加粗" },
+        { keys: comboKeys("mod+i"), desc: "斜体" },
+        { keys: comboKeys("mod+z"), desc: "撤销" },
+        { keys: comboKeys("mod+shift+z"), desc: "重做" },
       ],
     },
   ];
@@ -2067,7 +2061,7 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
         <div className="px-5 pt-4 pb-3 border-b border-border-soft">
           <h2 className="text-[15px] font-semibold">快捷键速查</h2>
           <p className="text-[12px] text-text-mute mt-0.5">
-            macOS 显示 ⌘ / Windows / Linux 对应 Ctrl
+            可在「设置 → 快捷键」修改前四项
           </p>
         </div>
         <div className="px-5 py-4 space-y-4 max-h-[60vh] overflow-y-auto">

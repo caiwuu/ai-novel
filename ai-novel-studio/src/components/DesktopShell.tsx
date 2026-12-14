@@ -1,5 +1,6 @@
 "use client";
 
+import { useShortcut } from "@/lib/shortcuts";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -157,18 +158,8 @@ function DesktopTopBar() {
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   // 全局 ⌘K / Ctrl+K 唤起命令面板
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // 已被编辑器等更内层的处理器消费掉的按键不再抢
-      if (e.defaultPrevented) return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setPaletteOpen((v) => !v);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // 已被编辑器等更内层的处理器消费掉的按键不再抢
+  useShortcut("palette", () => setPaletteOpen((v) => !v), { respectDefaultPrevented: true });
 
   return (
     <header className="h-14 bg-panel border-b border-border flex items-center px-6 gap-4 shrink-0">

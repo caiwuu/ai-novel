@@ -21,6 +21,7 @@ import {
 } from "./icons";
 import { useEditorAITask } from "@/lib/hooks/useEditorAITask";
 import { createStreamingInserter } from "@/lib/streaming-insert";
+import { comboKeys, useShortcut, useShortcutBinding } from "@/lib/shortcuts";
 import { buildPlainTextIndex } from "@/lib/pm-plaintext";
 import type { CreateEditorAITaskInput } from "@/lib/api";
 
@@ -201,6 +202,17 @@ export function AIContinueBar({ workId, chapterId, editor }: Props) {
     state.kind !== "idle" &&
     state.kind !== "starting" /* starting 太短不显示 */;
 
+  // 快捷键（默认 ⌘J）= 点「续写一段」；与按钮同样的锁，忙时静默忽略
+  useShortcut(
+    "aiContinue",
+    () => {
+      if (!chapterId || busy || busyElsewhere) return;
+      start("continue_paragraph");
+    },
+    { enabled: !!editor },
+  );
+  const continueKeys = comboKeys(useShortcutBinding("aiContinue")).join("");
+
   return (
     <div className="px-6">
       <div className="flex items-center gap-1.5 flex-wrap">
@@ -214,7 +226,13 @@ export function AIContinueBar({ workId, chapterId, editor }: Props) {
               key={b.type}
               disabled={!chapterId || locked}
               onClick={() => start(b.type)}
-              title={busyElsewhere ? "上方 AI 助手正在跑任务" : b.hint}
+              title={
+                busyElsewhere
+                  ? "上方 AI 助手正在跑任务"
+                  : b.type === "continue_paragraph"
+                    ? `${b.hint}（${continueKeys}）`
+                    : b.hint
+              }
               className={`group flex items-center gap-1 h-7 px-2.5 rounded-md border text-[12px] transition-colors ${
                 locked
                   ? "border-border text-text-mute cursor-not-allowed"

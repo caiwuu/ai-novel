@@ -1,3 +1,4 @@
+import { ShortcutSettingsLoader } from "@/components/ShortcutSettingsLoader";
 import type { Metadata } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth-context";
@@ -35,6 +36,7 @@ export default function RootLayout({
       <body className="min-h-full">
         <ThemeProvider>
           <AuthProvider>
+            <ShortcutSettingsLoader />
             <div className="app-root h-screen flex flex-col bg-bg overflow-hidden">
               {children}
             </div>
