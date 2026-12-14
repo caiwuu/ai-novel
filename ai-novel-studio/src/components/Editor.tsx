@@ -663,7 +663,10 @@ export function Editor({
       replaceBufferRef.current = "";
       notify(null);
       // 归零"本次已写入多少字"，否则失败提示会把上一个任务写的字数算进来
-      inserterRef.current?.begin();
+      // 续写类从新段落开始；改写/润色是替换，不能多断段
+      inserterRef.current?.begin({
+        asNewParagraph: taskType.startsWith("continue_"),
+      });
 
       if (taskType === "bubble_rewrite" && !finalHint) {
         notify("请先描述你想要的改动，再提交自由改写");

@@ -35,7 +35,7 @@ export default function RootLayout({
       <body className="min-h-full">
         <ThemeProvider>
           <AuthProvider>
-            <div className="h-screen flex flex-col bg-bg overflow-hidden">
+            <div className="app-root h-screen flex flex-col bg-bg overflow-hidden">
               {children}
             </div>
           </AuthProvider>

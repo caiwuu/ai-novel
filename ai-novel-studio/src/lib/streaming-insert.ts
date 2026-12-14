@@ -24,8 +24,12 @@ import type { EditorEvents } from "@tiptap/core";
 import { noteAiWrite } from "./ai-write-meter";
 
 export interface StreamingInserter {
-  /** 新任务开始：重新锚定插入点，清掉上一次遗留的跨批次状态 */
-  begin(): void;
+  /**
+   * 新任务开始：重新锚定插入点，清掉上一次遗留的跨批次状态。
+   * asNewParagraph：光标停在一段非空文字的末尾时，先断段再写——
+   * 「续写一段」不该把 AI 的话接在作者上一句对话后面。
+   */
+  begin(opts?: { asNewParagraph?: boolean }): void;
   /** 喂一段流式 delta */
   push(delta: string): void;
   /** 正常结束（处理 trailing 的换行剩余） */
@@ -54,6 +58,8 @@ export function createStreamingInserter(
   // 本次流的起点。与 pos 一起平移，两者夹出的区间就是"AI 写的这一段"
   let startPos: number | null = null;
   let insertedChars = 0;
+  // begin({ asNewParagraph }) 置位，第一批 delta 落笔前判断一次后清掉
+  let breakFirst = false;
   let attachedTo: Editor | null = null;
   let detach: (() => void) | null = null;
 
@@ -140,16 +146,31 @@ export function createStreamingInserter(
   };
 
   return {
-    begin() {
+    begin(opts) {
       // 上一次任务失败/取消时若没清干净，残留的 pendingNewlines 会让
       // 这次插入凭空多断一个段落
       clear();
       dropRange();
       insertedChars = 0;
+      breakFirst = !!opts?.asNewParagraph;
     },
 
     push(delta: string) {
       if (!delta) return;
+      if (breakFirst && pos === null) {
+        breakFirst = false;
+        const ed = getEditor();
+        const sel = ed?.state.selection;
+        if (
+          sel &&
+          sel.empty &&
+          sel.$from.parent.isTextblock &&
+          sel.$from.parent.content.size > 0 &&
+          sel.$from.parentOffset === sel.$from.parent.content.size
+        ) {
+          pendingNewlines = Math.max(pendingNewlines, 1);
+        }
+      }
 
       let i = 0;
       const n = delta.length;

@@ -133,7 +133,7 @@ export function AIContinueBar({ workId, chapterId, editor }: Props) {
     lastTypeRef.current = type;
     setCanDiscard(false);
     setDiscarded(false);
-    inserterRef.current?.begin();
+    inserterRef.current?.begin({ asNewParagraph: true });
     run({ type, length });
   };
 
@@ -142,7 +142,7 @@ export function AIContinueBar({ workId, chapterId, editor }: Props) {
     inserterRef.current?.discard();
     setCanDiscard(false);
     setDiscarded(false);
-    inserterRef.current?.begin();
+    inserterRef.current?.begin({ asNewParagraph: true });
     run({ type: lastTypeRef.current, length });
   };
 

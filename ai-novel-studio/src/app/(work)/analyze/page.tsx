@@ -248,9 +248,26 @@ export default function AnalyzePage() {
   }
 
   // 报告是生成那一刻的快照；之后写的新章不在里面，但页面照样把它当"当前结论"展示
-  const newChapters = report
-    ? Math.max(0, chapters.length - report.basisChapters)
-    : 0;
+  // 不只是"新增了章"：删章、重写、换稿（演示作品重建就是这样）同样让结论过期，
+  // 而那时报告还会引用已经不存在的第 15-26 章。章数变了或总字数偏离 15% 以上就提示。
+  const currentWords = chapters.reduce((n, c) => n + (c.wordCount ?? 0), 0);
+  const staleness = (() => {
+    if (!report) return null;
+    const dCh = chapters.length - report.basisChapters;
+    const wordDrift =
+      report.basisWords > 0
+        ? Math.abs(currentWords - report.basisWords) / report.basisWords
+        : currentWords > 0
+          ? 1
+          : 0;
+    if (dCh > 0)
+      return `这份报告生成后又新增了 ${dCh} 章，下面的分数与问题都还没算上它们。`;
+    if (dCh < 0)
+      return `这份报告基于 ${report.basisChapters} 章，现在只剩 ${chapters.length} 章——其中提到的部分章节可能已不存在。`;
+    if (wordDrift > 0.15)
+      return `报告生成后正文改动较大（${report.basisWords.toLocaleString()} → ${currentWords.toLocaleString()} 字），结论可能已过期。`;
+    return null;
+  })();
 
   return (
     <div className="flex-1 flex flex-col min-h-0 gap-2 p-2">
@@ -308,10 +325,10 @@ export default function AnalyzePage() {
           </div>
         </header>
 
-        {newChapters > 0 && (
+        {staleness && (
           <div className="col-span-12 bg-warn/10 border border-warn/30 rounded-xl px-5 py-3 flex items-center gap-3">
             <span className="flex-1 text-[12.5px] text-text-soft">
-              这份报告生成后又新增了 {newChapters} 章，下面的分数与问题都还没算上它们。
+              {staleness}
             </span>
             <button
               onClick={runFull}

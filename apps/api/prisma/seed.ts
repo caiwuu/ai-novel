@@ -261,6 +261,18 @@ async function main() {
     );
   }
 
+  // 3.4) 正文换过（重建或删了多余章）时，旧的体检报告与问题描述的是另一份稿子：
+  // 「基于 25 章」「伏笔已 23 章未推进（当前写到第 26 章）」这种结论会直接误导。
+  if (RESET_DEMO || removable.length > 0) {
+    const [r, i] = await prisma.$transaction([
+      prisma.analysisReport.deleteMany({ where: { workId } }),
+      prisma.consistencyIssue.deleteMany({ where: { workId } }),
+    ]);
+    if (r.count + i.count > 0) {
+      console.log(`[seed] stale analysis cleared: ${r.count} reports, ${i.count} issues`);
+    }
+  }
+
   // 3.5) 角色 / 世界设定 / 伏笔
   //
   // 以前这三样 seed 根本不建，于是演示作品里躺着一批与正文毫不相干的角色，
@@ -325,6 +337,24 @@ async function main() {
       },
     });
     charN += 1;
+  }
+
+  // 上一版演示作品的世界设定（血契铸魂 / 浮空岛链 / 幽都鬼市…）与新正文毫无关系，
+  // /world 和右栏「本章相关设定」里列出来只会让人以为是 AI 乱编的。
+  // 与角色同口径：没有任何章节关联的才删（有关联说明正文里真提到了）。
+  const demoTitles = new Set(DEMO_WORLD_ENTRIES.map((w) => w.title));
+  const orphanRules = await prisma.worldEntry.findMany({
+    where: { workId, title: { notIn: [...demoTitles] } },
+    select: { id: true, title: true, _count: { select: { chapters: true } } },
+  });
+  const dropRules = orphanRules.filter((r) => RESET_DEMO || r._count.chapters === 0);
+  if (dropRules.length > 0) {
+    await prisma.worldEntry.deleteMany({
+      where: { id: { in: dropRules.map((r) => r.id) } },
+    });
+    console.log(
+      `[seed] stale world entries removed: ${dropRules.map((r) => r.title).join("、")}`,
+    );
   }
 
   let ruleN = 0;
