@@ -217,7 +217,11 @@ function mockBy(req: LLMChatRequest): LLMChatResult {
   else if (sys.includes("章节摘要师")) payload = MOCK_CHAPTER_SUMMARY;
   else if (sys.includes("章节结构分析师")) payload = MOCK_CHAPTER_DIGEST;
   else if (sys.includes("章节体检师")) payload = MOCK_CHAPTER_CHECK;
-  else if (sys.includes("角色一致性检查师")) payload = MOCK_CONSISTENCY_ISSUES;
+  else if (sys.includes("角色一致性检查师"))
+    payload = {
+      ...MOCK_CONSISTENCY_ISSUES,
+      arc: { stage: 2, progress: 45, currentEmotion: "强压怒意", recentChange: "第一次为了别人放弃了自己的计划" },
+    };
   else if (sys.includes("世界规则一致性检查师")) payload = MOCK_CONSISTENCY_ISSUES;
   else if (sys.includes("节奏分析师")) payload = MOCK_PACING_CHECK;
   else if (sys.includes("作品内核体检师")) payload = MOCK_CORE_CHECK;

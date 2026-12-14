@@ -256,6 +256,8 @@ function summary(row: Character): CharacterSummary {
     gradient: row.gradient,
     tagColor: row.tagColor,
     currentEmotion: row.currentEmotion,
+    arcEditedAt: row.arcEditedAt ? row.arcEditedAt.toISOString() : null,
+    arcAsOfChapter: row.arcAsOfChapter,
     recentChange: row.recentChange,
     updatedAt: row.updatedAt.toISOString(),
   };

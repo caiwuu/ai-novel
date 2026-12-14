@@ -18,6 +18,7 @@ import {
 } from "@/lib/api";
 import { formatApiError } from "@/lib/format-error";
 import { relativeTime, ROLE_DECOR } from "@/lib/format";
+import { CharacterArcCard } from "@/components/CharacterArcCard";
 import {
   CharacterEditorDialog,
   DeleteCharacterDialog,
@@ -290,6 +291,8 @@ function CharactersInner() {
           {active ? (
             <CharacterDetail
               c={active}
+              workId={workId}
+              onArcSaved={handleSaved}
               onEdit={() => setEditorMode("edit")}
               onDelete={() => setDeleting(active)}
             />
@@ -418,10 +421,14 @@ function CharactersInner() {
 
 function CharacterDetail({
   c,
+  workId,
+  onArcSaved,
   onEdit,
   onDelete,
 }: {
   c: CharacterSummary;
+  workId: string;
+  onArcSaved: (c: CharacterSummary) => void;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -467,15 +474,12 @@ function CharacterDetail({
         </div>
       </div>
 
-      {/*
-        只渲染用户能在编辑弹窗里填写的字段。arcStage / arcProgress /
-        currentEmotion / recentChange 全链路没有写入方（无表单、无 AI 任务），
-        渲染出来只会是恒 0 的进度条和恒空的"当前情绪"。
-      */}
       <div className="p-5 grid grid-cols-2 gap-3">
         <Field label="主角欲望" value={c.desire} />
         <Field label="内心缺陷" value={c.flaw} />
         <Field label="角色弧光" value={c.arc} className="col-span-2" />
+        {/* key=c.id：切角色时重置卡片里的编辑态 */}
+        <CharacterArcCard key={c.id} c={c} workId={workId} onSaved={onArcSaved} />
       </div>
     </ScrollArea>
   );

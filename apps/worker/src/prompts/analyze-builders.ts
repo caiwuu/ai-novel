@@ -370,6 +370,45 @@ const consistencyIssuesJsonSchema = {
 
 // --- consistency_character ---
 
+/**
+ * 角色弧线追踪：在一致性检查的同一次调用里顺带给出，不额外花一次 LLM。
+ * stage：0 未展开 / 1 起点（缺陷主导）/ 2 受挫（缺陷付出代价）/ 3 转变（开始做不同选择）/ 4 完成（弧线兑现）
+ * 可选：模型漏掉就不更新，不让整个一致性结果因此作废。
+ */
+export const ARC_STAGE_LABELS = ["未展开", "起点", "受挫", "转变", "完成"] as const;
+
+export const CharacterArcSchema = z.object({
+  stage: z.number().int().min(0).max(4),
+  progress: z.number().int().min(0).max(100),
+  currentEmotion: z.string().min(1).max(12),
+  recentChange: z.string().min(4).max(80),
+});
+
+export const CharacterConsistencySchema = ConsistencyIssuesSchema.extend({
+  arc: CharacterArcSchema.optional(),
+});
+export type CharacterConsistencyParsed = z.infer<typeof CharacterConsistencySchema>;
+
+const characterConsistencyJsonSchema = {
+  ...consistencyIssuesJsonSchema,
+  required: ["issues", "arc"],
+  properties: {
+    ...consistencyIssuesJsonSchema.properties,
+    arc: {
+      type: "object",
+      additionalProperties: false,
+      required: ["stage", "progress", "currentEmotion", "recentChange"],
+      properties: {
+        stage: { type: "integer", minimum: 0, maximum: 4 },
+        progress: { type: "integer", minimum: 0, maximum: 100 },
+        currentEmotion: { type: "string", minLength: 1, maxLength: 12 },
+        recentChange: { type: "string", minLength: 4, maxLength: 80 },
+      },
+    },
+  },
+};
+
+
 export interface ConsistencyCharacterCtx {
   workTitle: string;
   character: {
@@ -449,7 +488,14 @@ export const consistencyCharacterBuilder: PromptBuilder<ConsistencyCharacterCtx>
         : ""
     }
 
-${CONSISTENCY_ISSUES_SHAPE}`;
+${CONSISTENCY_ISSUES_SHAPE}
+
+【弧线追踪（字段 arc，必填）】同时给出该角色截至最新出场章的成长状态：
+- stage：0 未展开（还没开始变化）/ 1 起点（缺陷仍主导选择）/ 2 受挫（缺陷让他付出了代价）/ 3 转变（开始做出与缺陷相反的选择）/ 4 完成（弧线兑现）
+- progress：0-100，弧线整体完成度；没有设定成长弧线时按 desire / flaw 推断，从未出场给 0
+- currentEmotion：他在最近一次出场结束时的情绪，2-6 个字（如「强压怒意」「如释重负」）
+- recentChange：最近一次出场里他身上发生的、对弧线有意义的变化，一句话，写给作者看
+只依据 digest，不要编造没写到的情节。`;
 
     const user = `作品：《${ctx.workTitle}》
 角色卡：
@@ -479,16 +525,16 @@ ${apps}${
         : ""
     }
 
-仅返回 JSON：{ "issues": [...] }`;
+仅返回 JSON：{ "issues": [...], "arc": { "stage": 0, "progress": 0, "currentEmotion": "...", "recentChange": "..." } }`;
 
     return {
       system,
       user,
       temperature: 0.2,
-      maxTokens: 1500,
+      maxTokens: 1700,
       responseFormatKind: "json_schema",
-      jsonSchemaName: "ConsistencyIssues",
-      jsonSchema: consistencyIssuesJsonSchema,
+      jsonSchemaName: "CharacterConsistency",
+      jsonSchema: characterConsistencyJsonSchema,
     };
   },
 };

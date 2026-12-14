@@ -192,6 +192,30 @@ export async function writeChapterCheck(args: {
 // consistency_character / consistency_world_rule
 // ---------------------------------------------------------------------------
 
+/**
+ * 角色弧线状态写回。作者手改过（arcEditedAt 非空）就不动——那是作者对自己角色的判断，
+ * AI 只在作者把它「交还给 AI 跟踪」之后才继续更新。
+ */
+export async function writeCharacterArc(args: {
+  characterId: string;
+  arc: { stage: number; progress: number; currentEmotion: string; recentChange: string } | undefined;
+  asOfChapter: number | null;
+}): Promise<{ written: boolean; reason?: string }> {
+  if (!args.arc) return { written: false, reason: "no_arc" };
+  if (args.asOfChapter == null) return { written: false, reason: "never_appeared" };
+  const res = await getPrisma().character.updateMany({
+    where: { id: args.characterId, arcEditedAt: null },
+    data: {
+      arcStage: args.arc.stage,
+      arcProgress: args.arc.progress,
+      currentEmotion: args.arc.currentEmotion.slice(0, 40),
+      recentChange: args.arc.recentChange.slice(0, 200),
+      arcAsOfChapter: args.asOfChapter,
+    },
+  });
+  return res.count > 0 ? { written: true } : { written: false, reason: "manual_lock" };
+}
+
 export async function writeConsistencyIssues(args: {
   taskId: string;
   workId: string;

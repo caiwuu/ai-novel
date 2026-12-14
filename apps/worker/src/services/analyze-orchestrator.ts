@@ -31,6 +31,7 @@ import {
 import {
   ChapterCheckSchema,
   ConsistencyIssuesSchema,
+  CharacterConsistencySchema,
   CoreCheckSchema,
   PacingCheckSchema,
   chapterCheckBuilder,
@@ -53,6 +54,7 @@ import {
   writeAnalysisReport,
   writeChapterCheck,
   writeConsistencyIssues,
+  writeCharacterArc,
   writeCoreCheck,
   writeForeshadowLost,
   writePacingCheck,
@@ -246,11 +248,16 @@ export async function runAnalyzeFull(args: {
           if (!ctx) return { llmRes: null, output: { skipped: true } };
           const built = consistencyCharacterBuilder.build(ctx);
           const { llmRes, parsed } =
-            await runJsonLLMWithRetry<import("../prompts/analyze-builders").ConsistencyIssuesParsed>(
+            await runJsonLLMWithRetry<import("../prompts/analyze-builders").CharacterConsistencyParsed>(
               built,
-              ConsistencyIssuesSchema as never,
-              "上次输出未通过 schema。issues 数组每条必须含 level + category + title + detail；可以是空数组。仅返回 JSON。",
+              CharacterConsistencySchema as never,
+              "上次输出未通过 schema。issues 数组每条必须含 level + category + title + detail（可以是空数组）；arc 含 stage / progress / currentEmotion / recentChange。仅返回 JSON。",
             );
+          await writeCharacterArc({
+            characterId: ch.id,
+            arc: parsed.arc,
+            asOfChapter: ctx.appearances.at(-1)?.number ?? null,
+          });
           await writeConsistencyIssues({
             taskId: parentTaskId,
             workId,

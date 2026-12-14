@@ -495,6 +495,10 @@ export interface CharacterSummary {
   tagColor: string | null;
   currentEmotion: string | null;
   recentChange: string | null;
+  /** 作者手改弧线的时间；非空时 AI 体检不再覆盖 arcStage/arcProgress/currentEmotion/recentChange */
+  arcEditedAt: string | null;
+  /** 弧线状态截至第几章（AI 写入时记录；从未追踪过为 null） */
+  arcAsOfChapter: number | null;
   updatedAt: string;
 }
 
@@ -523,7 +527,17 @@ export interface UpdateCharacterInput {
   arc?: string | null;
   gradient?: string | null;
   tagColor?: string | null;
+  /** 弧线四项：手填即锁定，AI 体检不再覆盖（0 未展开 / 1 起点 / 2 受挫 / 3 转变 / 4 完成） */
+  arcStage?: number;
+  arcProgress?: number;
+  currentEmotion?: string | null;
+  recentChange?: string | null;
+  /** true = 解除手动锁定，交还 AI 跟踪 */
+  arcTrackedByAi?: boolean;
 }
+
+/** 弧线阶段文案，与 worker 端 prompt 定义一致 */
+export const ARC_STAGES = ["未展开", "起点", "受挫", "转变", "完成"] as const;
 
 export type WorldCategory = "power" | "race" | "geo" | "rule" | "history";
 

@@ -28,6 +28,7 @@ import {
 import {
   ChapterCheckSchema,
   ConsistencyIssuesSchema,
+  CharacterConsistencySchema,
   CoreCheckSchema,
   PacingCheckSchema,
   chapterCheckBuilder,
@@ -48,6 +49,7 @@ import {
   writeAnalysisReport,
   writeChapterCheck,
   writeConsistencyIssues,
+  writeCharacterArc,
   writeCoreCheck,
   writeForeshadowLost,
   writePacingCheck,
@@ -829,8 +831,13 @@ async function processAnalyzeLeafTask(task: {
       } else {
         const built = consistencyCharacterBuilder.build(ctx);
         const { llmRes, parsed } = await runAnalyzeLLM<
-          import("../prompts/analyze-builders").ConsistencyIssuesParsed
-        >(built, ConsistencyIssuesSchema as never);
+          import("../prompts/analyze-builders").CharacterConsistencyParsed
+        >(built, CharacterConsistencySchema as never);
+        await writeCharacterArc({
+          characterId: input.characterId,
+          arc: parsed.arc,
+          asOfChapter: ctx.appearances.at(-1)?.number ?? null,
+        });
         await writeConsistencyIssues({
           taskId,
           workId: input.workId,

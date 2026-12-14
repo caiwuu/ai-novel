@@ -58,11 +58,18 @@ export class CharactersService {
     dto: UpdateCharacterDto,
   ): Promise<CharacterSummary> {
     const existing = await this.assertOwned(userId, id);
+    const { arcTrackedByAi, ...fields } = dto;
+    const touchesArc =
+      fields.arcStage !== undefined ||
+      fields.arcProgress !== undefined ||
+      fields.currentEmotion !== undefined ||
+      fields.recentChange !== undefined;
     const row = await this.prisma.character.update({
       where: { id: existing.id },
       data: {
-        ...dto,
-        // 防止 Prisma 把 undefined 当 set: null
+        ...fields,
+        // 手改弧线 = 作者接管；显式交还 = 清锁（同时提交时以交还为准）
+        ...(arcTrackedByAi ? { arcEditedAt: null } : touchesArc ? { arcEditedAt: new Date() } : {}),
       },
     });
     return toSummary(row);
@@ -267,6 +274,8 @@ function toSummary(row: Character): CharacterSummary {
     tagColor: row.tagColor,
     currentEmotion: row.currentEmotion,
     recentChange: row.recentChange,
+    arcEditedAt: row.arcEditedAt ? row.arcEditedAt.toISOString() : null,
+    arcAsOfChapter: row.arcAsOfChapter,
     updatedAt: row.updatedAt.toISOString(),
   };
 }

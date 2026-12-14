@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsArray,
   IsIn,
   IsInt,
@@ -50,8 +51,11 @@ export class UpdateCharacterDto {
   @IsOptional() @IsString() @MaxLength(1000) arc?: string;
   @IsOptional() @IsString() @MaxLength(80) gradient?: string;
   @IsOptional() @IsString() @MaxLength(40) tagColor?: string;
-  @IsOptional() @IsInt() @Min(0) @Max(100) arcStage?: number;
+  // 弧线四项：作者手填即锁定（arcEditedAt），AI 体检不再覆盖
+  @IsOptional() @IsInt() @Min(0) @Max(4) arcStage?: number;
   @IsOptional() @IsInt() @Min(0) @Max(100) arcProgress?: number;
-  @IsOptional() @IsString() @MaxLength(40) currentEmotion?: string;
-  @IsOptional() @IsString() @MaxLength(200) recentChange?: string;
+  @IsOptional() @IsString() @MaxLength(40) currentEmotion?: string | null;
+  @IsOptional() @IsString() @MaxLength(200) recentChange?: string | null;
+  /** true：解除手动锁定，交还给 AI 在下次全文体检时跟踪 */
+  @IsOptional() @IsBoolean() arcTrackedByAi?: boolean;
 }

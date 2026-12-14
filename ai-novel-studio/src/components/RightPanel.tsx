@@ -19,6 +19,7 @@ import { formatApiError } from "@/lib/format-error";
 import { chapterLabel as formatChapterLabel } from "@/lib/chapter-label";
 import { SceneList } from "./SceneList";
 import type { ErrorCode } from "@ai-novel/shared";
+import { ARC_STAGES } from "@ai-novel/shared";
 import {
   apiAiHistory,
   apiAiTasks,
@@ -1482,6 +1483,23 @@ function PersonCard({
                 <span className="text-text-mute">弧光</span>
                 <span className="text-text-soft leading-relaxed">
                   {character.arc}
+                </span>
+              </>
+            )}
+            {(character.arcAsOfChapter != null || character.arcEditedAt) && (
+              <>
+                <span className="text-text-mute">现状</span>
+                <span className="text-text-soft leading-relaxed">
+                  {ARC_STAGES[Math.min(Math.max(character.arcStage, 0), ARC_STAGES.length - 1)]}
+                  {" · "}
+                  {character.arcProgress}%
+                  {character.currentEmotion && ` · ${character.currentEmotion}`}
+                  {character.arcAsOfChapter != null && !character.arcEditedAt && (
+                    <span className="text-text-mute">（截至第 {character.arcAsOfChapter} 章）</span>
+                  )}
+                  {character.recentChange && (
+                    <span className="block text-text-mute">{character.recentChange}</span>
+                  )}
                 </span>
               </>
             )}
