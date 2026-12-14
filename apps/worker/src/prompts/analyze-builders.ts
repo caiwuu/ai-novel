@@ -27,6 +27,8 @@ const PACING_LABELS = ["铺垫", "冲突", "爽点", "舒缓"] as const;
  * 而每章都来一条就把体检结果淹了。
  */
 const SHORT_CHAPTER_CHARS = 800;
+/** 单章体检直接读全文的上限，与 analyze-context 的 PLAINTEXT_MAX 一致 */
+const CHECK_PROSE_MAX = 5000;
 
 /**
  * 为什么每个 prompt 都要把 JSON 字段名原样写出来：
@@ -73,6 +75,8 @@ export interface ChapterCheckCtx {
     goal: string | null;
     digest: string | null; // §18.1：以 digest 为输入；缺失才回落 plainText
     plainText: string;     // 已截 5k
+    /** 截断前的正文长度：放得下全文时直接读正文，digest 只给超长章用 */
+    rawLength?: number;
   };
   characters: Array<{ name: string; roleType: string; flaw: string | null }>;
   worldRules: Array<{ title: string; summary: string | null }>;
@@ -202,7 +206,11 @@ export const chapterCheckBuilder: PromptBuilder<ChapterCheckCtx> = {
         : ctx.worldRules
             .map((r) => `- ${r.title}：${r.summary || ""}`)
             .join("\n");
-    const usingDigest = !!ctx.chapter.digest;
+    // 单章体检优先读正文：「冲击力被冲淡」「反应太平」这类判断只能看正文怎么写，
+    // 拿摘要去判等于先把细节压扁再说它扁（曾出现「摘要中仅以一句带过」作为证据）。
+    // 只有正文放不下（会被截断）时才退回 digest。
+    const proseFits = (ctx.chapter.rawLength ?? ctx.chapter.plainText.length) <= CHECK_PROSE_MAX;
+    const usingDigest = !!ctx.chapter.digest && !proseFits;
     const multiScene = (ctx.scenes?.length ?? 0) > 1;
     // 短章（草稿、过场、楔子）不参与节奏与爽点评判：
     // 800 字的篇幅本来就撑不起一个爽点，报出来只是噪音。
@@ -218,7 +226,9 @@ export const chapterCheckBuilder: PromptBuilder<ChapterCheckCtx> = {
       : "";
     const text = usingDigest
       ? `本章 digest（结构化摘要，非正文原文）：\n${ctx.chapter.digest}`
-      : `本章正文（已截 5k）：\n${ctx.chapter.plainText}`;
+      : proseFits
+        ? `本章正文（全文）：\n${ctx.chapter.plainText}`
+        : `本章正文（过长，已截取首尾）：\n${ctx.chapter.plainText}`;
 
     const system = `你是网文章节体检师。给定一章的概要 + 作品五字段 + 角色 / 规则清单，
 请按以下结构返回 JSON：
@@ -264,6 +274,9 @@ export const chapterCheckBuilder: PromptBuilder<ChapterCheckCtx> = {
 pacing_low / excitement_lack 要以这个题材的读者预期为准：悬疑、文学、慢热类作品靠氛围、悬念和信息递进推动，
 "以氛围铺陈为主"本身不是问题——只有本章**既没有新信息、也没有关系或局势变化**时才报 pacing_low；
 excitement_lack 只在本章本该兑现的期待（前文铺好的对峙、揭秘）被一笔带过时才报，不要拿"打脸 / 解气"去要求每一章。
+人物反应克制、点到即止、把震动留给读者，这是文风不是缺陷——"她只是一怔，没有追问"不算冲击力不足。
+excitement_lack 每章最多报 1 条，且只在作者明显跳过了本该展开的场面时才报。
+detail 的证据必须来自正文，不许写"摘要里只有一句"。
 
 【ooc 的定义】ooc 是角色**做了**与设定相反的事（设定从不说谎却当众撒谎）。
 某个缺陷或特质"本章没出现 / 没被触发 / 没体现"不是 ooc，不要报——缺陷长期缺席由全书角色检查负责。
@@ -626,6 +639,8 @@ ${list}
 
 export interface PacingCheckCtx {
   workTitle: string;
+  workGenre?: string | null;
+  workStyle?: string | null;
   chapters: Array<{
     number: number;
     title: string;
@@ -720,7 +735,10 @@ export const pacingCheckBuilder: PromptBuilder<PacingCheckCtx> = {
 
 要求：
 - points 必须覆盖输入表里的每一章，章号严格对应输入，不要漏章不要造章。
-- 不要回避问题：连续多章铺垫但没出爽点，就是低谷，照实打低分。
+- 不要回避问题：连续多章没有推进，就是低谷，照实打低分。
+- 按题材判断：作品题材是「${ctx.workGenre || "未填"}」，风格「${ctx.workStyle || "未填"}」。
+  悬疑、文学、慢热类作品里，新线索、新疑点、关系的松动本身就是回报，不要拿"没有打脸 / 没有爽点"给它们打低分；
+  只有既无新信息、又无局势或关系变化的章才算低谷。
 - 禁止把所有章都打在 55-70 这个安全区间里；分布要有起伏。
 - suggestion 要具体到「在第几章加什么」，不要写「建议加强节奏」这类空话。
 - 低谷段判定严格按 score < 40 且连续 ≥ 3 章；不满足就返回空数组，不要凑。

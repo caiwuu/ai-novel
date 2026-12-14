@@ -772,6 +772,7 @@ function WorldBatchModal({
     setError(null);
     try {
       const res = await apiTools.worldBatch({
+        workId: workId || undefined,
         genre: genre.trim() || undefined,
         theme: theme.trim() || undefined,
         count,
@@ -1057,6 +1058,7 @@ function CharacterBatchModal({
         .map((k) => ({ roleType: k, count: parseInt(composition[k], 10) || 0 }))
         .filter((c) => c.count > 0);
       const res = await apiTools.characterBatch({
+        workId: workId || undefined,
         genre: genre.trim() || undefined,
         hint: hint.trim() || undefined,
         composition: comp,

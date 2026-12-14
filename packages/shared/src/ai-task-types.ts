@@ -270,6 +270,8 @@ export interface ToolOutlineGenOutput {
 
 /** 设定批量生成器：可绑定作品也可不绑（不绑则只能存为 WorldTemplate） */
 export interface ToolWorldBatchInput {
+  /** 绑定作品：传了就读取该作品的已有设定 / 角色，生成结果与之兼容且不重复 */
+  workId?: string;
   /** 题材，如 "东方玄幻" */
   genre?: string;
   /** 主题，如 "修真分九品 / 灵气稀薄" */
@@ -288,6 +290,8 @@ export interface ToolWorldBatchOutput {
 
 /** 角色批量生成器 */
 export interface ToolCharacterBatchInput {
+  /** 绑定作品：传了就读取该作品的已有角色 / 设定，新角色接进已有关系网且不撞名 */
+  workId?: string;
   genre?: string;
   /** 自由提示，如 "民国背景，主角带异能" */
   hint?: string;

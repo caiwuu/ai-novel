@@ -216,7 +216,6 @@ export function buildOutlineGen(
           .map((c) => `  ${c.number}. ${c.title}${c.summary ? `：${c.summary.slice(0, 120)}` : ""}`)
           .join("\n")}`
       : "";
-  const ROLE_ZH: Record<string, string> = { hero: "主角", heroine: "女主", villain: "反派", ally: "盟友", mystery: "神秘角色", other: "配角" };
   const charNote = ctx.characters?.length
     ? `\n已有角色（大纲里用名字称呼，不要写「主角」；新增角色不要与他们重名或同职位）：\n${ctx.characters
         .slice(0, 12)
@@ -336,7 +335,60 @@ const worldBatchJsonSchema = {
   additionalProperties: false,
 };
 
-export function buildWorldBatch(input: ToolWorldBatchInput): BuiltPrompt {
+// =============================================================================
+// 绑定作品时的「本书现状」——world_batch / character_batch 共用
+// =============================================================================
+
+/** 生成设定 / 角色时，目标作品里已经有的东西。不传 = 不绑作品，自由发挥 */
+export interface WorkToolCtx {
+  workTitle: string;
+  workGenre: string | null;
+  workStyle: string | null;
+  coreConflict: string | null;
+  coreDesire: string | null;
+  characters: Array<{ name: string; roleType: string; intro: string | null }>;
+  worldEntries: Array<{ title: string; category: string; summary: string | null }>;
+}
+
+const ROLE_ZH: Record<string, string> = {
+  hero: "主角",
+  heroine: "女主",
+  villain: "反派",
+  ally: "盟友",
+  mystery: "神秘角色",
+  other: "配角",
+};
+
+function clip(s: string | null | undefined, n: number): string {
+  const t = (s ?? "").replace(/\s+/g, " ").trim();
+  return t.length > n ? t.slice(0, n) + "…" : t;
+}
+
+function workCtxBlock(ctx: WorkToolCtx): string {
+  const lines = [`作品：《${ctx.workTitle}》`];
+  if (ctx.workGenre) lines.push(`题材：${ctx.workGenre}${ctx.workStyle ? ` · ${ctx.workStyle}` : ""}`);
+  if (ctx.coreDesire) lines.push(`主角想要：${clip(ctx.coreDesire, 80)}`);
+  if (ctx.coreConflict) lines.push(`核心冲突：${clip(ctx.coreConflict, 80)}`);
+  if (ctx.characters.length > 0) {
+    lines.push("已有角色：");
+    for (const c of ctx.characters) {
+      lines.push(`- ${c.name}（${ROLE_ZH[c.roleType] ?? c.roleType}）${c.intro ? "：" + clip(c.intro, 50) : ""}`);
+    }
+  }
+  if (ctx.worldEntries.length > 0) {
+    lines.push("已有设定：");
+    for (const w of ctx.worldEntries) {
+      lines.push(`- ${w.title}${w.summary ? "：" + clip(w.summary, 50) : ""}`);
+    }
+  }
+  return lines.join("\n");
+}
+
+// =============================================================================
+export function buildWorldBatch(
+  input: ToolWorldBatchInput,
+  ctx?: WorkToolCtx,
+): BuiltPrompt {
   const count = clamp(input.count ?? 8, 4, 12);
   const cats =
     input.categories && input.categories.length > 0
@@ -368,7 +420,19 @@ export function buildWorldBatch(input: ToolWorldBatchInput): BuiltPrompt {
 6. 规则要与题材相符：古代背景不出现现代科技概念，科幻背景不用玄学措辞。
 仅输出 JSON。`;
 
-  const user = `题材：${input.genre?.trim() || "（任意）"}
+  const genre = input.genre?.trim() || ctx?.workGenre || "（任意）";
+  const bookPart = ctx
+    ? `【这些规则要放进一本已经在写的书】
+${workCtxBlock(ctx)}
+
+对这本书的硬性要求：
+- 不要重复已有设定（换个名字讲同一件事也算重复），新规则要能和已有设定、已有角色咬合。
+- 不得与已有设定矛盾；已有设定里提到的事物可以直接引用。
+- 优先给已有角色制造两难，而不是另起炉灶写一套与他们无关的体系。
+
+`
+    : "";
+  const user = `${bookPart}题材：${genre}
 主题：${input.theme?.trim() || "（任意）"}
 覆盖分类：${cats}
 请生成 ${count} 条规则。`;
@@ -448,6 +512,7 @@ const characterBatchJsonSchema = {
 
 export function buildCharacterBatch(
   input: ToolCharacterBatchInput,
+  ctx?: WorkToolCtx,
 ): BuiltPrompt {
   const composition =
     input.composition && input.composition.length > 0
@@ -488,7 +553,20 @@ export function buildCharacterBatch(
 10. 角色之间不要功能重复（两个信息源、两个打手），每个人在结构上解决不同的问题。
 仅输出 JSON。`;
 
-  const user = `题材：${input.genre?.trim() || "（任意）"}
+  const genre = input.genre?.trim() || ctx?.workGenre || "（任意）";
+  const bookPart = ctx
+    ? `【这些角色要加进一本已经在写的书】
+${workCtxBlock(ctx)}
+
+对这本书的硬性要求：
+- 不得与已有角色同名，也不要与主要角色同姓——除非你明确把他写成那人的亲属，并在 intro 里写清关系。
+- 不要复制已有角色的职能或身份（已有一个王府长史，就不要再造一个长史或类似的掌权管事）。
+- 每个新角色的 intro 或 motivation 里至少要和一个已有角色或已有设定发生关系，写出具体是谁。
+- 不得与已有设定矛盾。
+
+`
+    : "";
+  const user = `${bookPart}题材：${genre}
 ${input.hint ? `附加提示：${input.hint}\n` : ""}角色坐标：${compStr}（共 ${total} 个）
 请生成 ${total} 个角色，roleType 严格按上述坐标。`;
 

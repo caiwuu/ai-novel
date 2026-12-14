@@ -45,6 +45,7 @@ export class OutlineGenDto {
 }
 
 export class WorldBatchDto {
+  @IsOptional() @IsString() @MaxLength(64) workId?: string;
   @IsOptional() @IsString() @MaxLength(40) genre?: string;
   @IsOptional() @IsString() @MaxLength(200) theme?: string;
   @IsOptional() @IsInt() @Min(1) @Max(12) count?: number;
@@ -60,6 +61,7 @@ class CompositionItemDto {
 }
 
 export class CharacterBatchDto {
+  @IsOptional() @IsString() @MaxLength(64) workId?: string;
   @IsOptional() @IsString() @MaxLength(40) genre?: string;
   @IsOptional() @IsString() @MaxLength(500) hint?: string;
   @IsOptional()

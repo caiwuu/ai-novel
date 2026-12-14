@@ -15,7 +15,7 @@ import type {
   CoreCheckParsed,
   PacingCheckParsed,
 } from "../prompts/analyze-builders";
-import type { AnalysisReportPayload } from "@ai-novel/shared";
+import { isSlowBurn, type AnalysisReportPayload } from "@ai-novel/shared";
 
 /** 与 analyze-builders 的 SHORT_CHAPTER_CHARS 同义：短于此不评节奏与爽点 */
 const SHORT_CHAPTER_CHARS = 800;
@@ -76,16 +76,90 @@ const TRAIT_NOT_SHOWN_RE =
 /** 「无从判断」类：模型自己承认没依据，却仍然产出一条 issue */
 const NO_BASIS_RE = /(无|没有)(实际)?(出场|行为)可判|无从判断|无法判断|不足以判断|仅被提及/;
 
-function dropNonFindings<T extends { category: string; title: string }>(issues: T[]): T[] {
-  return issues.filter((i) => {
+/** 模型在 detail 里自己承认「其实符合设定」——这不是 ooc */
+const ADMITS_CONSISTENT_RE =
+  /符合(其|他|她|角色)?的?(缺陷|设定|人设|性格)(表现|逻辑)?|与(其|他|她|角色)?的?(缺陷|设定|人设|性格)(并)?(不矛盾|一致|相符)/;
+const HEDGE_RE = /微妙|略显|略有|稍显|轻微|可以解释为|可解释为|也说得通/;
+/** 悬疑类章节停在悬而未决的疑问上是写法，不是「目标不清」 */
+const OPEN_ENDING_RE = /悬置|悬而未决|未形成.{0,4}闭环|未(给出|揭晓|揭开)(答案|谜底)|收束于.{0,6}疑问/;
+
+/**
+ * 还在写（writing / draft）的章没达成「本章目标」是正常的——目标是写完时的终点，
+ * 不是现在的状态。只有标了 done 的章才拿目标去对照。
+ */
+function dropUnfinishedGoal<T extends { category: string; title: string; detail?: string }>(
+  issues: T[],
+  status: string,
+): T[] {
+  if (status === "done") return issues;
+  return issues.filter(
+    (i) => i.category !== "goal_unclear" || !/目标/.test(`${i.title} ${i.detail ?? ""}`),
+  );
+}
+
+function admitsConsistent(detail: string): boolean {
+  const m = ADMITS_CONSISTENT_RE.exec(detail);
+  if (!m) return false;
+  // 「符合缺陷表现；然而……」后面另有指控的，保留交给作者判断
+  return !/然而|但是|但/.test(detail.slice(m.index + m[0].length));
+}
+
+/** 「没写明是否…」是信息缺口，不是违规：规则没被违反，只是没交代 */
+const UNSTATED_RE = /(未|没有?)(明确|写明|交代|说明|提及)(是否|有没有)/;
+
+function dropNonFindings<T extends { category: string; title: string; detail?: string }>(
+  issues: T[],
+): T[] {
+  const out = issues.filter((i) => {
     if (NO_BASIS_RE.test(i.title)) return false;
     if (i.category === "ooc" && TRAIT_NOT_SHOWN_RE.test(i.title)) return false;
+    if (i.category === "ooc" && admitsConsistent(i.detail ?? "")) return false;
+    // ooc 自己都在打折扣（「微妙张力」「略有冲突」「可以解释为」）——作者看了也不知道改不改
+    if (i.category === "ooc" && HEDGE_RE.test(`${i.title} ${i.detail ?? ""}`)) return false;
+    if (i.category === "rule_break" && UNSTATED_RE.test(`${i.title} ${i.detail ?? ""}`)) return false;
+    return true;
+  });
+  // 冲击力类意见每次输出最多留一条（提示词也这么要求，这里兜底）
+  let seenExcitement = false;
+  return out.filter((i) => {
+    if (i.category !== "excitement_lack") return true;
+    if (seenExcitement) return false;
+    seenExcitement = true;
+    return true;
+  });
+}
+
+/**
+ * 慢热类作品里，「反应太克制 / 揭晓后没有情绪爆点」是文风不是缺陷。
+ * 提示词已经说了，但模型读全文时仍会反复这么报（实测一本悬疑 14 章报出 8 条），代码兜底。
+ */
+const RESTRAINT_RE =
+  /克制|留白|点到即止|带过|一笔|(没有|未|无)(追问|进一步|即时反应|情绪爆发)|仅(以|止于|用)|反应(仅|只)|情绪爆点|冲击力|平淡|略平|平缓|可截图|解气/;
+
+const REACTION_MISSING_RE = /(缺少|缺乏|没有)(即时)?(反应|追问)/;
+
+function dropRestraintComplaints<T extends { category: string; title: string; detail?: string }>(
+  issues: T[],
+  slowBurn: boolean,
+): T[] {
+  if (!slowBurn) return issues;
+  return issues.filter((i) => {
+    const text = `${i.title} ${i.detail ?? ""}`;
+    if (i.category === "excitement_lack") return !RESTRAINT_RE.test(text);
+    // 换个类别说同一件事：「揭示后缺少即时反应」被报成节奏问题
+    if (i.category === "pacing_low") return !REACTION_MISSING_RE.test(text);
+    if (i.category === "goal_unclear") return !OPEN_ENDING_RE.test(text);
     return true;
   });
 }
 
 /** 仅供测试脚本使用 */
-export const __testing = { dropNoiseIssues, dropNonFindings };
+export const __testing = {
+  dropNoiseIssues,
+  dropNonFindings,
+  dropRestraintComplaints,
+  dropUnfinishedGoal,
+};
 
 // ---------------------------------------------------------------------------
 // 同输出内去重:相同 (level, category, title) 视为同一类问题,只保留首条。
@@ -119,7 +193,12 @@ export async function writeChapterCheck(args: {
   const prisma = getPrisma();
   const ch = await prisma.chapter.findUnique({
     where: { id: args.chapterId },
-    select: { contentHash: true, plainText: true },
+    select: {
+      contentHash: true,
+      plainText: true,
+      status: true,
+      work: { select: { genre: true, style: true } },
+    },
   });
   if (!ch) return { kept: false, reason: "chapter_not_found" };
 
@@ -133,9 +212,12 @@ export async function writeChapterCheck(args: {
   }
 
   // 同输出内去重(LLM 偶尔给同标题多条)
-  const dedupedIssues = dropNoiseIssues(
-    dropNonFindings(dedupSameTitle(args.output.issues)),
-    ch.plainText ?? "",
+  const dedupedIssues = dropUnfinishedGoal(
+    dropRestraintComplaints(
+      dropNoiseIssues(dropNonFindings(dedupSameTitle(args.output.issues)), ch.plainText ?? ""),
+      isSlowBurn(ch.work.genre, ch.work.style),
+    ),
+    ch.status,
   );
 
   // 根据 issues 算 flags：有 high 标 fire；只有 mid/low 标 warn；无则清空
@@ -451,9 +533,10 @@ export async function writePacingCheck(args: {
   });
   if (args.output.lows.length === 0) return;
 
-  // 同输出内按区间标题去重
+  // 同输出内按区间标题去重；提示词要求低谷至少连续 3 章，模型常报 2 章的，这里兜底
   const seen = new Set<string>();
   const lows = args.output.lows.filter((l) => {
+    if (l.endChapter - l.startChapter + 1 < 3) return false;
     const key = `${l.startChapter}-${l.endChapter}`;
     if (seen.has(key)) return false;
     seen.add(key);
@@ -497,13 +580,28 @@ export async function writeCoreCheck(args: {
   });
   if (args.output.drifted.length === 0) return;
 
+  // 只认指向已写章节的证据：引用了未动笔章（或不存在的章）的条目剔掉那一章，
+  // 剔完一章不剩就整条不要——证据是编的，结论也站不住
+  const written = new Set(
+    (
+      await prisma.chapter.findMany({
+        where: { workId: args.workId, deletedAt: null, digest: { not: null } },
+        select: { id: true },
+      })
+    ).map((c) => c.id),
+  );
+
   // 同输出内按 field 去重(同一字段不应被报告多次)
   const seenField = new Set<string>();
-  const drifted = args.output.drifted.filter((d) => {
-    if (seenField.has(d.field)) return false;
-    seenField.add(d.field);
-    return true;
-  });
+  const drifted = args.output.drifted
+    .map((d) => ({ ...d, chapterRefs: d.chapterRefs.filter((id) => written.has(id)) }))
+    .filter((d, i) => args.output.drifted[i].chapterRefs.length === 0 || d.chapterRefs.length > 0)
+    .filter((d) => {
+      if (seenField.has(d.field)) return false;
+      seenField.add(d.field);
+      return true;
+    });
+  if (drifted.length === 0) return;
 
   await prisma.consistencyIssue.createMany({
     data: drifted.map((d) => ({

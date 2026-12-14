@@ -45,6 +45,7 @@ import {
   buildInspireSeeds,
   buildOutlineGen,
   buildWorldBatch,
+  type WorkToolCtx,
   type BuiltPrompt,
 } from "./prompts";
 
@@ -179,14 +180,22 @@ export class ToolsService {
     userId: string,
     input: ToolWorldBatchInput,
   ): Promise<ToolRunResponse<ToolWorldBatchOutput>> {
-    const built = buildWorldBatch(input);
+    const ctx = input.workId
+      ? await this.loadWorkToolCtx(userId, input.workId)
+      : undefined;
+    const built = buildWorldBatch(input, ctx);
+    const existing = new Set(ctx?.worldEntries.map((w) => normName(w.title)));
     return this.runJsonTool<ToolWorldBatchOutput>(
       userId,
       "world_batch",
       input,
       built,
-      null,
+      input.workId ?? null,
       () => MOCK_WORLD_BATCH,
+      (out) => ({
+        ...out,
+        rules: out.rules.filter((r) => !existing.has(normName(r.title))),
+      }),
     );
   }
 
@@ -208,15 +217,67 @@ export class ToolsService {
         },
       });
     }
-    const built = buildCharacterBatch(input);
+    const ctx = input.workId
+      ? await this.loadWorkToolCtx(userId, input.workId)
+      : undefined;
+    const built = buildCharacterBatch(input, ctx);
+    const existing = new Set(ctx?.characters.map((c) => normName(c.name)));
     return this.runJsonTool<ToolCharacterBatchOutput>(
       userId,
       "character_batch",
       input,
       built,
-      null,
+      input.workId ?? null,
       () => MOCK_CHARACTER_BATCH,
+      (out) => ({
+        ...out,
+        characters: out.characters.filter((c) => !existing.has(normName(c.name))),
+      }),
     );
+  }
+
+  /**
+   * 设定 / 角色生成器绑定作品时的上下文：五字段要点 + 已有角色 + 已有设定。
+   * 没有这个，生成器只看题材，会造出与书里已有人物撞名、撞职能的角色。
+   */
+  private async loadWorkToolCtx(
+    userId: string,
+    workId: string,
+  ): Promise<WorkToolCtx> {
+    const work = await this.prisma.work.findFirst({
+      where: { id: workId, userId, deletedAt: null },
+      select: {
+        title: true,
+        genre: true,
+        style: true,
+        coreDesire: true,
+        coreConflict: true,
+        characters: {
+          select: { name: true, roleType: true, intro: true },
+          orderBy: { createdAt: "asc" },
+          take: 24,
+        },
+        worldEntries: {
+          select: { title: true, category: true, summary: true },
+          orderBy: [{ pinned: "desc" }, { createdAt: "asc" }],
+          take: 24,
+        },
+      },
+    });
+    if (!work) {
+      throw new NotFoundException({
+        error: { code: ERROR_CODES.WORK_NOT_FOUND, message: "work not found" },
+      });
+    }
+    return {
+      workTitle: work.title,
+      workGenre: genreLabel(work.genre),
+      workStyle: styleLabel(work.style),
+      coreDesire: work.coreDesire,
+      coreConflict: work.coreConflict,
+      characters: work.characters,
+      worldEntries: work.worldEntries,
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -229,6 +290,8 @@ export class ToolsService {
     built: BuiltPrompt,
     workId: string | null,
     mockFactory: () => TOut,
+    /** 校验通过后、落库前的最后一道过滤（如剔除与作品已有内容重名的条目） */
+    postFilter?: (out: TOut) => TOut,
   ): Promise<ToolRunResponse<TOut>> {
     // 1. 配额拦截（categroy = 'tools'）
     await this.quota.assertCanCall(userId, "tools");
@@ -290,6 +353,8 @@ export class ToolsService {
           llmRes = retryRes;
         }
       }
+
+      if (postFilter) parsed = postFilter(parsed);
 
       // 4. 计费 + 落 succeeded
       const cost = this.mockEnabled ? 0 : estimateCost(llmRes);
@@ -698,3 +763,8 @@ const MOCK_CHARACTER_BATCH: ToolCharacterBatchOutput = {
     },
   ],
 };
+
+/** 重名比较：去空白与常见标点 */
+function normName(s: string): string {
+  return s.replace(/[\s·・.,，、:：'"「」“”]/g, "").toLowerCase();
+}

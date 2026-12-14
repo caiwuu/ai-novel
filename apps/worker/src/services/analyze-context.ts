@@ -73,6 +73,7 @@ export async function loadChapterCheckCtx(chapterId: string): Promise<ChapterChe
       goal: chapter.goal,
       digest: chapter.digest,
       plainText: truncate(chapter.plainText ?? ""),
+      rawLength: (chapter.plainText ?? "").length,
     },
     characters: chars.map((a) => ({
       name: a.character.name,
@@ -228,8 +229,9 @@ export async function loadPacingCheckCtx(workId: string): Promise<PacingCheckCtx
   const prisma = getPrisma();
   const work = await prisma.work.findUnique({ where: { id: workId } });
   if (!work) throw new Error(`work ${workId} not found`);
+  // 同 core_check：未动笔的章不进节奏表，否则模型会给空章编节奏
   const chapters = await prisma.chapter.findMany({
-    where: { workId, deletedAt: null },
+    where: { workId, deletedAt: null, digest: { not: null } },
     orderBy: READING_ORDER_ASC,
     select: {
       number: true,
@@ -241,6 +243,8 @@ export async function loadPacingCheckCtx(workId: string): Promise<PacingCheckCtx
   });
   return {
     workTitle: work.title,
+    workGenre: genreLabel(work.genre),
+    workStyle: styleLabel(work.style),
     chapters: chapters.map((c) => ({
       number: c.number,
       title: c.title,
@@ -301,8 +305,10 @@ export async function loadCoreCheckCtx(workId: string): Promise<CoreCheckCtx> {
   const prisma = getPrisma();
   const work = await prisma.work.findUnique({ where: { id: workId } });
   if (!work) throw new Error(`work ${workId} not found`);
+  // 只给已经写出来的章（有 digest 的）。未动笔的章若以「（无 digest）」占一行，
+  // 模型会替它编出内容再据此报漂移（曾凭空引用第 14 章「摘要」里根本不存在的一句话）。
   const chapters = await prisma.chapter.findMany({
-    where: { workId, deletedAt: null },
+    where: { workId, deletedAt: null, digest: { not: null } },
     orderBy: READING_ORDER_ASC,
     select: { id: true, number: true, title: true, digest: true },
   });

@@ -23,3 +23,15 @@ export function styleLabel(v: string | null | undefined): string | null {
   if (!v) return null;
   return STYLE_LABELS[v.trim()] ?? v;
 }
+
+/**
+ * 慢热类作品：靠悬念、氛围和信息递进推动，而不是打脸爽点。
+ * 体检对这类作品不该用爽文的「冲击力 / 情绪爆点」去量每一章——人物反应克制是文风。
+ */
+export function isSlowBurn(genre: string | null | undefined, style: string | null | undefined): boolean {
+  const g = (genre ?? "").trim();
+  const st = (style ?? "").trim();
+  if (g === "mystery" || g === "history") return true;
+  if (st === "literary" || st === "deep") return true;
+  return /悬疑|推理|探案|文学|慢热|纯文/.test(`${g} ${st}`);
+}
