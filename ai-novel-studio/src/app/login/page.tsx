@@ -17,7 +17,7 @@ import {
   IconCheck,
 } from "@/components/icons";
 import { useAuth } from "@/lib/auth-context";
-import { ApiError } from "@/lib/api";
+import { ApiError, apiAuth } from "@/lib/api";
 import { formatApiError } from "@/lib/format-error";
 
 type Tab = "login" | "register" | "forgot";
@@ -585,21 +585,91 @@ function RegisterForm({
  * 但既没有 API 调用也没有重发按钮。改为诚实说明，避免用户干等收件箱。
  */
 function ForgotForm({ onBack }: { onBack: () => void }) {
+  // null = 还在问服务器；邮件服务没配时诚实说明，不给一个点了也收不到信的表单
+  const [available, setAvailable] = useState<boolean | null>(null);
+  const [email, setEmail] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    apiAuth
+      .capabilities()
+      .then((c) => alive && setAvailable(c.passwordReset))
+      .catch(() => alive && setAvailable(false));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!EMAIL_RE.test(email.trim())) {
+      setError("请输入有效的邮箱地址");
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      await apiAuth.forgotPassword(email.trim());
+      setSent(true);
+    } catch (err) {
+      setError(formatApiError(err, { fallback: "发送失败，请稍后再试" }));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div>
       <h1 className="text-[24px] font-semibold tracking-tight">重置密码</h1>
       <p className="text-[13px] text-text-soft mt-1.5">
-        邮件重置功能暂未开放
+        {available === false ? "邮件重置暂不可用" : "输入注册邮箱，我们会发送一封重置链接"}
       </p>
 
-      <div className="mt-6 p-4 rounded-xl bg-warn/10 border border-warn/30 text-[12.5px] text-text leading-relaxed">
-        <div className="font-medium text-warn mb-1">功能开发中</div>
-        当前版本尚未接入邮件服务，暂时无法自助重置密码。
-        <div className="mt-1.5 text-text-soft">
-          单机部署：数据在本地，可直接重装或联系部署者处理；
-          云端版：请联系管理员协助重置。
+      {available === false && (
+        <div className="mt-6 p-4 rounded-xl bg-warn/10 border border-warn/30 text-[12.5px] text-text leading-relaxed">
+          这台服务器没有配置邮件服务（SMTP），无法发送重置邮件。
+          <div className="mt-1.5 text-text-soft">
+            请联系部署者协助重置；部署者在服务端配置 SMTP_HOST 等变量后，这里会自动开放。
+          </div>
         </div>
-      </div>
+      )}
+
+      {available && !sent && (
+        <form onSubmit={submit} className="mt-6 space-y-3">
+          <Input
+            icon={<IconMail width={14} height={14} />}
+            type="email"
+            placeholder="注册邮箱"
+            value={email}
+            onChange={setEmail}
+          />
+          {error && <div className="text-[12px] text-danger">{error}</div>}
+          <button
+            type="submit"
+            disabled={submitting || !email}
+            className="w-full flex items-center justify-center gap-1.5 h-10 rounded-lg bg-brand hover:bg-brand-strong text-white text-[13.5px] font-medium shadow-sm transition-colors disabled:bg-border disabled:text-text-mute disabled:cursor-not-allowed"
+          >
+            {submitting ? "发送中…" : "发送重置链接"}
+          </button>
+        </form>
+      )}
+
+      {sent && (
+        <div className="mt-6 p-4 rounded-xl bg-success/10 border border-success/30 text-[12.5px] text-text leading-relaxed">
+          如果 {email.trim()} 已注册，几分钟内会收到一封重置邮件，链接 30 分钟内有效。
+          <div className="mt-1.5 text-text-soft">没收到的话，看看垃圾邮件箱；一分钟后可以重新发送。</div>
+          <button
+            type="button"
+            onClick={() => setSent(false)}
+            className="mt-2 text-brand hover:underline"
+          >
+            重新发送
+          </button>
+        </div>
+      )}
 
       <button
         type="button"

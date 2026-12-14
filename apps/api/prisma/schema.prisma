@@ -37,6 +37,7 @@ model User {
 
   accounts     Account[]
   sessions     Session[]
+  passwordResets PasswordResetToken[]
   works        Work[]
   characters   Character[]
   worldEntries WorldEntry[]
@@ -67,6 +68,20 @@ model Account {
 
   @@unique([provider, providerId])
   @@index([userId])
+}
+
+/// 找回密码令牌：只存 sha256(token)，明文只出现在邮件链接里。30 分钟有效、一次性。
+model PasswordResetToken {
+  id        String    @id
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 model Session {

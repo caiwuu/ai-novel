@@ -6,6 +6,7 @@ import { TenantGuard } from "./common/tenant.guard";
 import { TenantInterceptorModule } from "./common/tenant.module";
 import { HealthModule } from "./modules/health/health.module";
 import { AuthModule } from "./modules/auth/auth.module";
+import { MailModule } from "./modules/mail/mail.module";
 import { WorksModule } from "./modules/works/works.module";
 import { DashboardModule } from "./modules/dashboard/dashboard.module";
 import { ChaptersModule } from "./modules/chapters/chapters.module";
@@ -40,6 +41,7 @@ import { BackupModule } from "./modules/backup/backup.module";
     PrismaModule,
     TenantInterceptorModule,
     HealthModule,
+    MailModule,
     AuthModule,
     WorksModule,
     DashboardModule,

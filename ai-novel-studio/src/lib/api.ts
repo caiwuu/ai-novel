@@ -252,6 +252,11 @@ export const apiAuth = {
   logout: () => api.post<void>("/auth/logout"),
   /** M6.1 刷新 access token（access 401 后调一次试图自动续期） */
   refresh: () => api.post<{ user: MeResponse }>("/auth/refresh"),
+  /** 登录页据此决定「忘记密码」是表单还是说明 */
+  capabilities: () => api.get<{ mode: "single" | "saas"; passwordReset: boolean }>("/auth/capabilities"),
+  forgotPassword: (email: string) => api.post<{ ok: true }>("/auth/forgot-password", { email }),
+  resetPassword: (token: string, password: string) =>
+    api.post<{ ok: true }>("/auth/reset-password", { token, password }),
 };
 
 export const apiWorks = {

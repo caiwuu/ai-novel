@@ -59,6 +59,8 @@ const CODE_TEXT: Partial<Record<ErrorCode | "NETWORK_ERROR", string>> = {
   TOOL_LLM_FAILED: "AI 生成失败，请重试",
 
   EXPORT_NOT_FOUND: "导出任务不存在",
+  PASSWORD_RESET_UNAVAILABLE: "邮件服务暂不可用，无法发送重置邮件",
+  RESET_TOKEN_INVALID: "链接已失效或已使用过，请重新申请",
   EXPORT_EXPIRED: "下载链接已过期（有效期 30 分钟），请重新导出",
   EXPORT_FILE_MISSING: "导出文件已被清理，请重新导出",
   EXPORT_EMPTY: "没有可导出的内容",

@@ -42,7 +42,7 @@ import {
   setAccessCookie,
   setRefreshCookie,
 } from "./cookies";
-import { LoginDto, RegisterDto } from "./dto";
+import { ForgotPasswordDto, LoginDto, RegisterDto, ResetPasswordDto } from "./dto";
 
 @Controller("auth")
 export class AuthController {
@@ -186,6 +186,36 @@ export class AuthController {
         mode: "saas",
       },
     };
+  }
+
+  // -------------------------------------------------------------------------
+  // 找回密码（saas 模式；需要配置 SMTP）
+  // -------------------------------------------------------------------------
+
+  /** 登录页据此决定「忘记密码」是表单还是说明文字；任何模式都可访问 */
+  @Public()
+  @Get("capabilities")
+  capabilities(): { mode: "single" | "saas"; passwordReset: boolean } {
+    const mode = this.getMode();
+    return { mode, passwordReset: mode === "saas" && this.authService.passwordResetEnabled };
+  }
+
+  @Public()
+  @Post("forgot-password")
+  @HttpCode(HttpStatus.ACCEPTED)
+  async forgotPassword(@Body() dto: ForgotPasswordDto): Promise<{ ok: true }> {
+    this.assertSaasMode();
+    await this.authService.requestPasswordReset(dto.email);
+    return { ok: true };
+  }
+
+  @Public()
+  @Post("reset-password")
+  @HttpCode(HttpStatus.OK)
+  async resetPassword(@Body() dto: ResetPasswordDto): Promise<{ ok: true }> {
+    this.assertSaasMode();
+    await this.authService.resetPassword(dto.token, dto.password);
+    return { ok: true };
   }
 
   // -------------------------------------------------------------------------
