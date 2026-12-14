@@ -1,0 +1,224 @@
+@import "tailwindcss";
+
+/*
+ * 主题机制:Tailwind v4 用 @theme 定义 token,我们再用 [data-theme=dark] override CSS 变量。
+ * <html data-theme="dark"> 时全站颜色自动切换;light 用默认值。
+ * 业务组件全部使用 bg-panel/text-text/border-border 等语义化类,无需 dark: 前缀。
+ */
+@theme {
+  --color-bg: #f5f6fa;
+  --color-panel: #ffffff;
+  --color-border: #ececf2;
+  --color-border-soft: #f1f1f6;
+  --color-text: #1f1f2c;
+  --color-text-soft: #6b6b7b;
+  --color-text-mute: #9a9aa8;
+
+  --color-brand: #6c5ce7;
+  --color-brand-strong: #5b4bd6;
+  --color-brand-soft: #efedfd;
+  --color-brand-50: #f6f4ff;
+
+  --color-warn: #f5a623;
+  --color-danger: #ef4444;
+  --color-success: #22c55e;
+}
+
+/* 深色主题 */
+[data-theme="dark"] {
+  --color-bg: #14141c;
+  --color-panel: #1c1c26;
+  --color-border: #2a2a36;
+  --color-border-soft: #23232f;
+  --color-text: #e7e7ee;
+  --color-text-soft: #a8a8b8;
+  --color-text-mute: #6e6e80;
+
+  --color-brand: #8a7bff;
+  --color-brand-strong: #9d90ff;
+  --color-brand-soft: #2a2540;
+  --color-brand-50: #221f33;
+
+  --color-warn: #f5b352;
+  --color-danger: #ff6b6b;
+  --color-success: #4ade80;
+
+  color-scheme: dark;
+}
+
+html,
+body {
+  height: 100%;
+  overscroll-behavior: none;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+/* 桌面 IDE：低于 1280px 等比缩放，避免三栏被挤压 */
+@media (max-width: 1279px) {
+  body {
+    zoom: 0.62;
+  }
+}
+
+/* 滚动条美化：极细样式 */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(155, 155, 170, 0.45) transparent;
+}
+*::-webkit-scrollbar {
+  width: 1px;
+  height: 1px;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(155, 155, 170, 0.35);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 120, 140, 0.6);
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* macOS 下隐藏 overlay 滚动条按钮，避免顶部出现箭头 */
+*::-webkit-scrollbar-button {
+  display: none;
+}
+
+/* 编辑器样式 */
+.editor-content {
+  line-height: 2;
+  font-size: 14px;
+  color: var(--color-text);
+}
+.editor-content p {
+  margin-bottom: 0.6em;
+}
+.editor-content:focus {
+  outline: none;
+}
+
+/* Tiptap 编辑区 */
+.tiptap-content .ProseMirror {
+  outline: none;
+  min-height: 200px;
+}
+.tiptap-content .ProseMirror h1 {
+  font-size: 22px;
+  font-weight: 600;
+  margin: 0.6em 0 0.4em;
+}
+.tiptap-content .ProseMirror h2 {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0.6em 0 0.4em;
+}
+.tiptap-content .ProseMirror h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0.6em 0 0.4em;
+}
+.tiptap-content .ProseMirror blockquote {
+  border-left: 4px solid var(--color-brand);
+  padding-left: 12px;
+  color: var(--color-text-soft);
+  margin: 0.5em 0;
+}
+/* 场景分隔：正文里的一条真实节点，标出"这里换场了" */
+.tiptap-content .ProseMirror .an-scene-break {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 1.4em 0;
+  user-select: none;
+}
+.tiptap-content .ProseMirror .an-scene-break__line {
+  flex: 1;
+  height: 1px;
+  background: var(--color-border);
+}
+.tiptap-content .ProseMirror .an-scene-break__label {
+  font-size: 11.5px;
+  color: var(--color-text-mute);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.tiptap-content .ProseMirror .an-scene-break.ProseMirror-selectednode {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+.tiptap-content .ProseMirror pre {
+  background: var(--color-bg);
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-size: 13px;
+  margin: 0.6em 0;
+  overflow-x: auto;
+}
+.tiptap-content .ProseMirror code {
+  background: var(--color-bg);
+  border-radius: 4px;
+  padding: 1px 4px;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  font-size: 0.9em;
+}
+.tiptap-content .ProseMirror ul {
+  list-style: disc;
+  padding-left: 1.4em;
+  margin: 0.4em 0;
+}
+.tiptap-content .ProseMirror ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+  margin: 0.4em 0;
+}
+.tiptap-content .ProseMirror mark {
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+/* 高亮选中段 */
+.selection-highlight {
+  background: #fef3c7;
+  border-radius: 2px;
+  padding: 0 2px;
+}
+[data-theme="dark"] .selection-highlight {
+  background: rgba(245, 179, 82, 0.18);
+  color: var(--color-text);
+}
+
+/*
+ * Dark 主题:灵感库 / 素材库的 7+3 类卡片在 light 下用 `from-xxx-50/60 via-white to-white`
+ * 浅色渐变,dark 下整张会变成亮色——直接抹掉渐变改用 panel 底色。
+ * 卡片源码加 .pastel-card class 做精确匹配,避免误伤其它 *-500 高对比渐变。
+ */
+[data-theme="dark"] .pastel-card {
+  background-image: none !important;
+  background-color: var(--color-panel);
+}
+
+/* dark 下硬编码 ring-white 的高光降透明度 */
+[data-theme="dark"] .ring-white {
+  --tw-ring-color: rgba(255, 255, 255, 0.08);
+}
+
+/* 写作页专注模式：隐藏 (work)/layout 顶部 TopBar */
+body.focus-mode .topbar-host {
+  display: none;
+}
