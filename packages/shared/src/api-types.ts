@@ -382,6 +382,8 @@ export interface OnboardingCharacterDraft {
   motivation: string;
   /** 10-80 字外观 */
   appearance: string;
+  /** 内心缺陷（老草稿没有） */
+  flaw?: string;
   /** 0-6 个标签，每个 ≤ 8 字 */
   tags: string[];
   /** Step 5 用户勾选才会落库；undefined = 默认勾选 */

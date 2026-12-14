@@ -112,8 +112,10 @@ export async function loadConsistencyCharacterCtx(
       include: { chapter: { select: { id: true, number: true, title: true, digest: true, deletedAt: true } } },
       orderBy: { chapter: { number: "asc" } },
     }),
+    // 「已写到第几章」只算写出来的章（有 digest）：大纲导入建出的空章不算，
+    // 否则第 1 章刚写完就报「主角连续 9 章未出场」
     prisma.chapter.findFirst({
-      where: { workId: ch.workId, deletedAt: null },
+      where: { workId: ch.workId, deletedAt: null, digest: { not: null } },
       orderBy: { number: "desc" },
       select: { number: true },
     }),

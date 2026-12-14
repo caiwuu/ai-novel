@@ -92,6 +92,8 @@ export const CharacterSeedSchema = z.object({
         roleType: z.enum(CHARACTER_ROLES),
         intro: z.string().min(20).max(120),
         motivation: z.string().min(10).max(80),
+        // 内心缺陷：一致性体检、OOC 判断都靠它；之前不生成，新书角色卡这一栏全是空的
+        flaw: z.string().min(6).max(60),
         appearance: z.string().min(10).max(80),
         tags: z.array(z.string().max(8)).max(6),
       }),
@@ -131,6 +133,7 @@ export const characterSeedJsonSchema = {
           "roleType",
           "intro",
           "motivation",
+          "flaw",
           "appearance",
           "tags",
         ],
@@ -139,6 +142,7 @@ export const characterSeedJsonSchema = {
           roleType: { type: "string", enum: [...CHARACTER_ROLES] },
           intro: { type: "string", minLength: 20, maxLength: 120 },
           motivation: { type: "string", minLength: 10, maxLength: 80 },
+          flaw: { type: "string", minLength: 6, maxLength: 60 },
           appearance: { type: "string", minLength: 10, maxLength: 80 },
           tags: {
             type: "array",

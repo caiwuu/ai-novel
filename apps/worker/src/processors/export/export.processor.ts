@@ -68,7 +68,7 @@ export async function processExportJob(job: Job<ExportJobData>): Promise<void> {
     });
 
     if (chapters.length === 0) {
-      throw new Error("EXPORT_EMPTY: work has no chapters in scope");
+      throw new Error("EXPORT_EMPTY: no written chapters in scope");
     }
 
     // 输出文件
@@ -169,6 +169,21 @@ interface ChapterRow {
   wordCount: number;
 }
 
+/**
+ * 去掉标题自带的「第N章」前缀（与前端 lib/chapter-label 同一规则）：
+ * 导出再拼「第 N 章 · 」就成了「第 1 章 · 第1章 序章」
+ */
+const LEADING_CHAPTER_NO =
+  /^\s*第\s*[0-9０-９零〇一二三四五六七八九十百千两]+\s*[章回节]\s*[·・:：\-—、.]*\s*/;
+function chapterTitleBody(title: string): string {
+  return (title ?? "").replace(LEADING_CHAPTER_NO, "").trim();
+}
+
+/** 「第 N 章 · 标题」；标题本身就只是章号时只留「第 N 章」 */
+function chapterHeading(c: { number: number; title: string }): string {
+  return c.title ? `第 ${c.number} 章 · ${c.title}` : `第 ${c.number} 章`;
+}
+
 async function fetchChapters(task: {
   workId: string;
   scope: string;
@@ -183,14 +198,22 @@ async function fetchChapters(task: {
   } = { workId: task.workId, deletedAt: null };
   if (task.scope === "volume" && task.scopeId) where.volumeId = task.scopeId;
   if (task.scope === "chapter" && task.scopeId) where.id = task.scopeId;
+  // 阅读顺序 = 卷序 + 卷内序。chapter.order 在每卷里从 1 重新数，
+  // 只按它排会把多卷作品导成「卷一第1章、卷二第1章、卷一第2章…」
   const rows = await prisma.chapter.findMany({
     where,
-    orderBy: { order: "asc" },
+    orderBy: [{ volume: { order: "asc" } }, { order: "asc" }],
     select: { number: true, title: true, contentJson: true, plainText: true, wordCount: true },
   });
-  return rows.map((r) => ({
+  // 整书 / 整卷导出跳过还没写的章：大纲导入会建出一串空章，
+  // 导出来就是一串光秃秃的章名，交稿前还得手删。单章导出照常（作者点名要的）
+  const kept =
+    task.scope === "chapter"
+      ? rows
+      : rows.filter((r) => (r.plainText ?? "").trim().length > 0);
+  return kept.map((r) => ({
     number: r.number,
-    title: r.title,
+    title: chapterTitleBody(r.title),
     contentJson: r.contentJson as PMDoc | null,
     plainText: r.plainText ?? "",
     wordCount: r.wordCount,
@@ -203,7 +226,7 @@ async function fetchChapters(task: {
 async function renderTxt(outFile: string, workTitle: string, chapters: ChapterRow[]): Promise<void> {
   const parts: string[] = [`《${workTitle}》`, ""];
   for (const c of chapters) {
-    parts.push(`第 ${c.number} 章 · ${c.title}`);
+    parts.push(chapterHeading(c));
     parts.push("");
     parts.push(c.plainText || pmToPlainText(c.contentJson));
     parts.push("");
@@ -236,12 +259,12 @@ async function renderMarkdownZip(
   const readme = [`# ${workTitle}`, "", "## 目录", ""];
   for (const c of chapters) {
     const filename = chapterMdFilename(c);
-    readme.push(`- [第 ${c.number} 章 · ${c.title}](./${filename})`);
+    readme.push(`- [${chapterHeading(c)}](./${filename})`);
   }
   ar.append(readme.join("\n"), { name: "README.md" });
 
   for (const c of chapters) {
-    const md = `# 第 ${c.number} 章 · ${c.title}\n\n${pmToMarkdown(c.contentJson) || c.plainText}\n`;
+    const md = `# ${chapterHeading(c)}\n\n${pmToMarkdown(c.contentJson) || c.plainText}\n`;
     ar.append(md, { name: chapterMdFilename(c) });
   }
   await ar.finalize();
@@ -260,7 +283,7 @@ async function renderEpub(outFile: string, workTitle: string, chapters: ChapterR
   const { EPub } = await import("epub-gen-memory");
 
   const epubChapters = chapters.map((c) => ({
-    title: `第 ${c.number} 章 · ${c.title}`,
+    title: chapterHeading(c),
     content: paragraphsToHtml(c.contentJson, c.plainText),
   }));
 
@@ -349,7 +372,7 @@ async function renderBookPdf(outFile: string, workTitle: string, chapters: Chapt
   doc.addPage();
 
   for (const c of chapters) {
-    doc.fontSize(18).text(`第 ${c.number} 章 · ${c.title}`, { align: "left" });
+    doc.fontSize(18).text(chapterHeading(c), { align: "left" });
     doc.moveDown(1);
     doc.fontSize(11);
     const ps = pmToParagraphs(c.contentJson);

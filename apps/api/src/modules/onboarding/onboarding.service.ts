@@ -408,16 +408,21 @@ export class OnboardingService {
             userId,
             name: c.name,
             roleType: c.roleType,
-            // §16.6 worker 输出 intro/motivation/appearance/tags，
-            // motivation 映射到 desire（语义最近），appearance 拼到 intro 末尾，
-            // tags 写入 aliases。flaw / arc 由后续 character_check 或用户手填。
+            // §16.6 worker 输出 intro/motivation/flaw/appearance/tags：
+            // motivation → desire，appearance 拼到 intro 末尾，tags 作为「标签」拼在最后。
+            // 以前 tags 写进 aliases——但 aliases 是正文里认人用的「别名」，
+            // 「纸扎铺」「假名送尸」成了别名，正文一提纸扎铺就算这个人出场了
             intro:
-              c.appearance && c.intro
-                ? `${c.intro}\n外观：${c.appearance}`
-                : c.intro ?? c.appearance ?? null,
+              [
+                c.intro,
+                c.appearance ? `外观：${c.appearance}` : null,
+                c.tags?.length ? `标签：${c.tags.join(" / ")}` : null,
+              ]
+                .filter(Boolean)
+                .join("\n") || null,
             desire: c.motivation ?? null,
-            aliases: c.tags ?? [],
-            flaw: null,
+            aliases: [],
+            flaw: c.flaw ?? null,
             arc: null,
           })),
         });

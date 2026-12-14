@@ -341,7 +341,10 @@ export default function AnalyzePage() {
           </div>
           <div className="flex items-center gap-3">
             {report && (
-              <ScoreCircle score={report.payload.overallScore} />
+              <ScoreCircle
+                score={report.payload.overallScore}
+                provisional={report.basisWords < PROVISIONAL_WORDS}
+              />
             )}
             <button
               onClick={runFull}
@@ -615,7 +618,13 @@ function Tag({ color, children }: { color: string; children: React.ReactNode }) 
   );
 }
 
-function ScoreCircle({ score }: { score: number }) {
+/**
+ * 篇幅太短时分数没有参考意义：一章 400 字的新书能拿 95 分，
+ * 只是因为还没什么可挑的。灰掉并说明，别让作者误以为写得很好。
+ */
+const PROVISIONAL_WORDS = 3000;
+
+function ScoreCircle({ score, provisional }: { score: number; provisional?: boolean }) {
   const r = 24;
   const c = 2 * Math.PI * r;
   const off = c * (1 - Math.max(0, Math.min(100, score)) / 100);
@@ -623,6 +632,9 @@ function ScoreCircle({ score }: { score: number }) {
     <div className="flex items-center gap-3">
       <div className="text-right">
         <div className="text-[11px] text-text-mute">综合健康度</div>
+        {provisional && (
+          <div className="text-[10.5px] text-text-mute mt-0.5">篇幅太短，仅供参考</div>
+        )}
       </div>
       <div className="relative w-14 h-14">
         <svg width="56" height="56" className="-rotate-90">
@@ -631,7 +643,7 @@ function ScoreCircle({ score }: { score: number }) {
             cx={28}
             cy={28}
             r={r}
-            stroke="var(--color-brand)"
+            stroke={provisional ? "#c4c4d0" : "var(--color-brand)"}
             strokeWidth={4}
             fill="none"
             strokeDasharray={c}

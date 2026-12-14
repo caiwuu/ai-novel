@@ -156,9 +156,19 @@ export class WorksService {
    * AITask 只存 workId 字符串、无外键，保留用于成本统计。
    */
   async hardRemove(userId: string, id: string): Promise<{ ok: true }> {
+    // 导出完成通知（id = n_<exportId>）没有外键：书删了它们还留在通知栏，链接点开是死的
+    const exportIds = (
+      await this.prisma.exportTask.findMany({
+        where: { workId: id, userId, work: { deletedAt: { not: null } } },
+        select: { id: true },
+      })
+    ).map((e) => `n_${e.id}`);
     const res = await this.prisma.work.deleteMany({
       where: { id, userId, deletedAt: { not: null } },
     });
+    if (res.count > 0 && exportIds.length > 0) {
+      await this.prisma.notification.deleteMany({ where: { userId, id: { in: exportIds } } });
+    }
     if (res.count === 0) {
       const exists = await this.prisma.work.findFirst({ where: { id, userId }, select: { deletedAt: true } });
       if (!exists) {

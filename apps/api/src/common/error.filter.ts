@@ -78,6 +78,9 @@ export class GlobalErrorFilter implements ExceptionFilter {
         else if (status === 403) code = ERROR_CODES.FORBIDDEN;
         else if (status === 400) code = ERROR_CODES.VALIDATION_FAILED;
         else if (status === 413) code = ERROR_CODES.PAYLOAD_TOO_LARGE;
+        // 之前路径写错（Cannot GET …）会以 404 + INTERNAL_ERROR 返回，像服务器崩了
+        else if (status === 404) code = ERROR_CODES.NOT_FOUND;
+        else if (status === 429) code = ERROR_CODES.RATE_LIMITED;
       }
     } else if (exception instanceof Error) {
       // body-parser 系错误（PayloadTooLargeError / entity.parse.failed 等）：

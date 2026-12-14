@@ -147,6 +147,7 @@ roleType 必须命中以下三种：hero / villain / ally。
 - name：2-3 字中文，符合本书题材语感，不用生僻字，三人不押同一个姓。
 - intro 20-120 字：身份 + 处境 + 一个具体的反差点。
 - motivation 10-80 字：他要什么 + 为什么非要不可（要能推动行动，不能是"想变强"这类空愿望）。
+- flaw 6-60 字：会实际拖累他、让他做错事的性格弱点，最好正好卡在他的 motivation 上；不要"太善良""太执着"这种假缺陷。主角的 flaw 要与故事五字段里的「内心缺陷」一致。
 - appearance 10-80 字：写 2-3 个可辨识特征，其中一个要和他的经历有关，不要写通用美貌描述。
 - tags 不超过 6 个、每个不超过 8 字，写性格与身份关键词，不要写形容词堆砌。`;
 
@@ -158,7 +159,7 @@ ${fivePoints(ctx.core)}
 已确定的世界规则：
 ${rules}
 
-仅返回 JSON：{ "characters": [{ "name", "roleType", "intro", "motivation", "appearance", "tags" }, ... × 3] }`;
+仅返回 JSON：{ "characters": [{ "name", "roleType", "intro", "motivation", "flaw", "appearance", "tags" }, ... × 3] }`;
 
     return withSchema("onboard_character_seed", {
       system,

@@ -448,7 +448,10 @@ function ContextTabContent({
     );
   }
 
-  const wordCount = ctx.chapter.wordCount;
+  // 上下文接口 45s 才拉一次，字数会一直停在旧值（AI 写完 200 字这里还是 0）。
+  // chapters 列表每次保存都更新，优先用它
+  const wordCount =
+    chapters?.find((c) => c.id === ctx.chapter.id)?.wordCount ?? ctx.chapter.wordCount;
   const goal = ctx.chapter.goal;
   const openFores = ctx.openForeshadows.filter((f) => !resolvedFores.has(f.id));
 
