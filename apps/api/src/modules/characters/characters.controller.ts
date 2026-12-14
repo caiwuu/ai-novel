@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Req,
 } from "@nestjs/common";
 import type { Request } from "express";
@@ -53,6 +54,24 @@ export class CharactersController {
     body: { fromId: string; toId: string; type: string; visible?: boolean; note?: string },
   ) {
     return this.service.createRelation(getTenant(req).userId, workId, body);
+  }
+
+  @Patch("relations/:id")
+  updateRelation(
+    @Req() req: Request,
+    @Param("id") id: string,
+    @Body() body: { type?: unknown; visible?: unknown; note?: unknown; reverse?: unknown },
+  ) {
+    return this.service.updateRelation(getTenant(req).userId, id, body ?? {});
+  }
+
+  @Put("works/:workId/relation-layout")
+  saveRelationLayout(
+    @Req() req: Request,
+    @Param("workId") workId: string,
+    @Body() body: { positions?: unknown; reset?: unknown },
+  ) {
+    return this.service.saveRelationLayout(getTenant(req).userId, workId, body ?? {});
   }
 
   @Delete("relations/:id")

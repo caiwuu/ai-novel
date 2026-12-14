@@ -69,6 +69,8 @@ import type {
   CharacterAppearanceItem,
   CharacterRelationDTO,
   CreateRelationInput,
+  UpdateRelationInput,
+  SaveRelationLayoutInput,
   CharacterSummary,
   CommitOnboardingInput,
   CommitOnboardingResponse,
@@ -236,6 +238,8 @@ export const api = {
     request<T>("POST", path, body, init),
   patch: <T,>(path: string, body?: unknown, init?: RequestInit) =>
     request<T>("PATCH", path, body, init),
+  put: <T,>(path: string, body?: unknown, init?: RequestInit) =>
+    request<T>("PUT", path, body, init),
   delete: <T,>(path: string, init?: RequestInit) =>
     request<T>("DELETE", path, undefined, init),
 };
@@ -455,6 +459,10 @@ export const apiRelations = {
   create: (workId: string, body: CreateRelationInput) =>
     api.post<CharacterRelationDTO>(`/works/${workId}/relations`, body),
   remove: (id: string) => api.delete<void>(`/relations/${id}`),
+  update: (id: string, body: UpdateRelationInput) =>
+    api.patch<CharacterRelationDTO>(`/relations/${id}`, body),
+  saveLayout: (workId: string, body: SaveRelationLayoutInput) =>
+    api.put<{ updated: number }>(`/works/${workId}/relation-layout`, body),
 };
 
 export const apiWorldEntries = {
@@ -840,6 +848,8 @@ export type {
   CharacterAppearanceItem,
   CharacterRelationDTO,
   CreateRelationInput,
+  UpdateRelationInput,
+  SaveRelationLayoutInput,
   CharacterSummary,
   CommitOnboardingInput,
   ConsistencyIssueDTO,

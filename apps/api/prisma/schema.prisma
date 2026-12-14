@@ -317,6 +317,9 @@ model Character {
   // 弧线追踪：AI 在全文体检时写入；作者手改后 arcEditedAt 置位，AI 不再覆盖，直到作者交还
   arcEditedAt    DateTime?
   arcAsOfChapter Int? // 弧线状态截至第几章
+  // 人物关系图上的位置（作者拖过才有；null = 自动布局）
+  graphX         Float?
+  graphY         Float?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

@@ -207,6 +207,113 @@ export class CharactersService {
     };
   }
 
+  /** 改关系：类型 / 明暗 / 备注 / 交换方向。之前只能删了重建 */
+  async updateRelation(
+    userId: string,
+    id: string,
+    dto: { type?: unknown; visible?: unknown; note?: unknown; reverse?: unknown },
+  ) {
+    const row = await this.prisma.characterRelation.findUnique({
+      where: { id },
+      include: { work: { select: { userId: true, deletedAt: true } } },
+    });
+    if (!row || row.work.deletedAt) {
+      throw new NotFoundException({ error: { code: "RELATION_NOT_FOUND", message: "关系不存在" } });
+    }
+    if (row.work.userId !== userId) {
+      throw new ForbiddenException({ error: { code: "FORBIDDEN", message: "无权访问" } });
+    }
+    const data: { type?: string; visible?: boolean; note?: string | null; fromId?: string; toId?: string } = {};
+    if (dto.type !== undefined) {
+      const type = typeof dto.type === "string" ? dto.type.trim() : "";
+      if (type.length === 0 || type.length > 20) {
+        throw new BadRequestException({
+          error: { code: "VALIDATION_FAILED", message: "关系类型需为 1-20 个字" },
+        });
+      }
+      data.type = type;
+    }
+    if (dto.visible !== undefined) {
+      if (typeof dto.visible !== "boolean") {
+        throw new BadRequestException({ error: { code: "VALIDATION_FAILED", message: "visible 需为布尔值" } });
+      }
+      data.visible = dto.visible;
+    }
+    if (dto.note !== undefined) {
+      if (dto.note !== null && typeof dto.note !== "string") {
+        throw new BadRequestException({ error: { code: "VALIDATION_FAILED", message: "note 需为字符串" } });
+      }
+      data.note = typeof dto.note === "string" ? dto.note.trim().slice(0, 500) || null : null;
+    }
+    if (dto.reverse === true) {
+      data.fromId = row.toId;
+      data.toId = row.fromId;
+    }
+    const updated = await this.prisma.characterRelation.update({
+      where: { id },
+      data,
+      include: { from: { select: { name: true } }, to: { select: { name: true } } },
+    });
+    return {
+      id: updated.id,
+      workId: updated.workId,
+      fromId: updated.fromId,
+      fromName: updated.from.name,
+      toId: updated.toId,
+      toName: updated.to.name,
+      type: updated.type,
+      visible: updated.visible,
+      note: updated.note,
+    };
+  }
+
+  /** 关系图拖放后的节点位置；reset 清空回自动布局 */
+  async saveRelationLayout(
+    userId: string,
+    workId: string,
+    dto: { positions?: unknown; reset?: unknown },
+  ): Promise<{ updated: number }> {
+    await this.assertWork(userId, workId);
+    if (dto.reset === true) {
+      const r = await this.prisma.character.updateMany({
+        where: { workId },
+        data: { graphX: null, graphY: null },
+      });
+      return { updated: r.count };
+    }
+    const list = Array.isArray(dto.positions) ? dto.positions : null;
+    if (!list || list.length > 500) {
+      throw new BadRequestException({
+        error: { code: "VALIDATION_FAILED", message: "positions 需为 1-500 项的数组" },
+      });
+    }
+    const valid = list.filter(
+      (p): p is { id: string; x: number; y: number } =>
+        !!p &&
+        typeof (p as { id?: unknown }).id === "string" &&
+        Number.isFinite((p as { x?: unknown }).x) &&
+        Number.isFinite((p as { y?: unknown }).y),
+    );
+    if (valid.length !== list.length) {
+      throw new BadRequestException({
+        error: { code: "VALIDATION_FAILED", message: "每项需为 { id, x, y }" },
+      });
+    }
+    // 只改本作品的角色：别人的 id 混进来也只会被 where 过滤掉
+    const results = await this.prisma.$transaction(
+      valid.map((p) =>
+        this.prisma.character.updateMany({
+          where: { id: p.id, workId },
+          data: {
+            graphX: Math.max(-1e5, Math.min(1e5, p.x)),
+            graphY: Math.max(-1e5, Math.min(1e5, p.y)),
+          },
+        }),
+      ),
+    );
+    return { updated: results.reduce((s, r) => s + r.count, 0) };
+  }
+
   async removeRelation(userId: string, id: string): Promise<void> {
     const row = await this.prisma.characterRelation.findUnique({
       where: { id },
@@ -276,6 +383,8 @@ function toSummary(row: Character): CharacterSummary {
     recentChange: row.recentChange,
     arcEditedAt: row.arcEditedAt ? row.arcEditedAt.toISOString() : null,
     arcAsOfChapter: row.arcAsOfChapter,
+    graphX: row.graphX,
+    graphY: row.graphY,
     updatedAt: row.updatedAt.toISOString(),
   };
 }

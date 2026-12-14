@@ -69,6 +69,21 @@ export interface CharacterAppearanceItem {
 
 // ===== C4.3-C4.5 人物关系（/compose 关系图） =====
 
+/** PATCH /relations/:id */
+export interface UpdateRelationInput {
+  type?: string;
+  visible?: boolean;
+  note?: string | null;
+  /** true = 交换方向（from ↔ to） */
+  reverse?: boolean;
+}
+
+/** PUT /works/:workId/relation-layout：保存拖放后的位置；reset=true 清空回自动布局 */
+export interface SaveRelationLayoutInput {
+  positions?: Array<{ id: string; x: number; y: number }>;
+  reset?: boolean;
+}
+
 export interface CharacterRelationDTO {
   id: string;
   workId: string;
@@ -516,6 +531,9 @@ export interface CharacterSummary {
   arcEditedAt: string | null;
   /** 弧线状态截至第几章（AI 写入时记录；从未追踪过为 null） */
   arcAsOfChapter: number | null;
+  /** 人物关系图上作者拖放的位置；null = 自动布局 */
+  graphX?: number | null;
+  graphY?: number | null;
   updatedAt: string;
 }
 

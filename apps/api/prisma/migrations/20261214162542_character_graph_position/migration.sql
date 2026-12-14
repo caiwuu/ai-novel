@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Character" ADD COLUMN     "graphX" DOUBLE PRECISION,
+ADD COLUMN     "graphY" DOUBLE PRECISION;
