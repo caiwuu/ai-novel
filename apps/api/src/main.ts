@@ -16,6 +16,9 @@ async function bootstrap() {
   app.setGlobalPrefix("api/v1");
   // 10mb：单章 5 万字的 ProseMirror JSON 约 1-2MB，留足余量；超限由
   // GlobalErrorFilter 映射为 413 PAYLOAD_TOO_LARGE
+  // 备份导入是整个账号的数据，单独放宽到 200mb；必须挂在全局 parser 之前，
+  // 否则全局 10mb 的 parser 先读完 body 并报 413
+  app.use("/api/v1/backup/import", json({ limit: "200mb" }));
   app.use(json({ limit: "10mb" }));
   app.use(urlencoded({ extended: true, limit: "10mb" }));
   // M6.1: cookie-parser 必须在 TenantGuard 之前（Guard 要从 cookie 读 access_token）

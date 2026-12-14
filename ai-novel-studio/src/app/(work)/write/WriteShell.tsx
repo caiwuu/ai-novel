@@ -1,5 +1,6 @@
 "use client";
 
+import { setLiveWordCountMode } from "@/lib/pm-plaintext";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -297,6 +298,7 @@ export function WriteShell() {
     void apiSettings
       .get()
       .then((s) => {
+        if (alive) setLiveWordCountMode(s.wordCountMode);
         if (alive && s.autoSaveInterval > 0) {
           autoSaveMsRef.current = s.autoSaveInterval * 1000;
         }

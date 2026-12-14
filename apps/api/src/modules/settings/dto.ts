@@ -18,8 +18,8 @@ export class UpdateUserSettingsDto {
   autoSaveInterval?: number;
 
   @IsOptional()
-  @IsIn(["cjk_strict", "mixed"])
-  wordCountMode?: "cjk_strict" | "mixed";
+  @IsIn(["cjk_strict", "char"])
+  wordCountMode?: "cjk_strict" | "char";
 
   /**
    * AI 续写带几章前文摘要。-1 = 全部，0 = 不带。

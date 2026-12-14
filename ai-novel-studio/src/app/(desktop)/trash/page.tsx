@@ -22,7 +22,7 @@ export default function TrashPage() {
   const [worksError, setWorksError] = useState<string | null>(null);
   const [chaptersError, setChaptersError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [pendingPurge, setPendingPurge] = useState<TrashedChapter | null>(null);
+  const [pendingPurge, setPendingPurge] = useState<PurgeTarget | null>(null);
   const [restored, setRestored] = useState<RestoredHint | null>(null);
   const restoredTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -105,14 +105,22 @@ export default function TrashPage() {
     [showRestored],
   );
 
-  const handlePurge = useCallback(async (id: string) => {
-    setBusyId(id);
+  const handlePurge = useCallback(async (t: PurgeTarget) => {
+    setBusyId(t.id);
     try {
-      await apiChapters.hardRemove(id);
-      setChapters((rows) => rows?.filter((r) => r.id !== id) ?? null);
+      if (t.kind === "work") {
+        await apiWorks.hardRemove(t.id);
+        setWorks((rows) => rows?.filter((r) => r.id !== t.id) ?? null);
+      } else {
+        await apiChapters.hardRemove(t.id);
+        setChapters((rows) => rows?.filter((r) => r.id !== t.id) ?? null);
+      }
       setPendingPurge(null);
     } catch (e) {
-      setChaptersError(formatApiError(e, { fallback: "永久删除失败" }));
+      const msg = formatApiError(e, { fallback: "永久删除失败" });
+      if (t.kind === "work") setWorksError(msg);
+      else setChaptersError(msg);
+      setPendingPurge(null);
     } finally {
       setBusyId(null);
     }
@@ -147,8 +155,7 @@ export default function TrashPage() {
       <Section
         title="已删除作品"
         count={works?.length}
-        // 作品的子资源是物理保留的，恢复后内容完整回来；也因此没有"永久删除"这个动作
-        hint="恢复后章节、角色、设定原样回来。作品没有永久删除。"
+        hint="恢复后章节、角色、设定原样回来；永久删除则连同全部内容一起移除。"
         error={worksError}
         onRetry={() => void reloadWorks()}
         loading={works === null && !worksError}
@@ -176,6 +183,20 @@ export default function TrashPage() {
               className="px-3 h-8 rounded-md bg-bg hover:bg-border text-[12px] text-text-soft disabled:opacity-60"
             >
               {busyId === w.id ? "恢复中…" : "恢复作品"}
+            </button>
+            <button
+              onClick={() =>
+                setPendingPurge({
+                  kind: "work",
+                  id: w.id,
+                  title: w.title,
+                  detail: `${w.chapterCount} 章 · ${formatWords(w.words)} 字`,
+                })
+              }
+              disabled={busyId === w.id}
+              className="px-3 h-8 rounded-md text-[12px] text-danger hover:bg-danger/10 disabled:opacity-60"
+            >
+              永久删除
             </button>
           </li>
         ))}
@@ -216,7 +237,9 @@ export default function TrashPage() {
               {busyId === it.id ? "恢复中…" : "恢复"}
             </button>
             <button
-              onClick={() => setPendingPurge(it)}
+              onClick={() =>
+                setPendingPurge({ kind: "chapter", id: it.id, title: it.title || "(无标题)" })
+              }
               disabled={busyId === it.id}
               className="px-3 h-8 rounded-md text-[12px] text-danger hover:bg-danger/10 disabled:opacity-60"
             >
@@ -231,7 +254,7 @@ export default function TrashPage() {
           item={pendingPurge}
           busy={busyId === pendingPurge.id}
           onCancel={() => setPendingPurge(null)}
-          onConfirm={() => void handlePurge(pendingPurge.id)}
+          onConfirm={() => void handlePurge(pendingPurge)}
         />
       )}
     </div>
@@ -293,17 +316,23 @@ function Section({
   );
 }
 
+type PurgeTarget =
+  | { kind: "chapter"; id: string; title: string }
+  | { kind: "work"; id: string; title: string; detail: string };
+
 function PurgeDialog({
   item,
   busy,
   onCancel,
   onConfirm,
 }: {
-  item: TrashedChapter;
+  item: PurgeTarget;
   busy: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  // 整本书的删除要求手输书名：比一章严重得多，一个确认按钮挡不住惯性点击
+  const [typed, setTyped] = useState("");
   // 不可逆操作：Esc 可退，但点遮罩不关（避免手滑关掉后以为自己已经取消了）
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -317,11 +346,25 @@ function PurgeDialog({
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/30 backdrop-blur-sm">
       <div className="w-[420px] bg-panel rounded-xl shadow-xl p-5">
         <div className="text-[15px] font-semibold text-text">
-          永久删除「{item.title || "(无标题)"}」？
+          永久删除{item.kind === "work" ? "作品《" + item.title + "》" : "「" + item.title + "」"}？
         </div>
         <div className="mt-2 text-[12.5px] text-text-soft leading-relaxed">
-          此操作不可恢复，章节及其全部内容、摘要、AI 历史都将被彻底移除。
+          {item.kind === "work"
+            ? `此操作不可恢复：${item.detail}，连同所有卷、章节正文、角色、世界设定、伏笔与体检报告都将被彻底移除。收藏到本作品的灵感与素材会保留为全局条目。`
+            : "此操作不可恢复，章节及其全部内容、摘要、AI 历史都将被彻底移除。"}
         </div>
+        {item.kind === "work" && (
+          <label className="mt-3 block text-[12px] text-text-mute">
+            输入作品名确认
+            <input
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              placeholder={item.title}
+              autoFocus
+              className="mt-1 w-full h-8 px-2 rounded-md border border-border bg-bg text-[12.5px] text-text outline-none focus:border-danger"
+            />
+          </label>
+        )}
         <div className="mt-5 flex items-center justify-end gap-2">
           <button
             onClick={onCancel}
@@ -332,7 +375,7 @@ function PurgeDialog({
           </button>
           <button
             onClick={onConfirm}
-            disabled={busy}
+            disabled={busy || (item.kind === "work" && typed.trim() !== item.title.trim())}
             className="px-3 h-9 rounded-lg bg-danger hover:opacity-90 text-white text-[12.5px] font-medium disabled:opacity-60"
           >
             {busy ? "删除中…" : "永久删除"}

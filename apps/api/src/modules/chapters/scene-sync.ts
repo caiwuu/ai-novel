@@ -11,8 +11,9 @@ import type { PrismaClient } from "@prisma/client";
 import type { ProseMirrorDoc } from "@ai-novel/shared";
 import { countWords } from "../../common/prosemirror";
 import { splitScenes } from "../../common/scene-split";
+import { getWordCountMode } from "../../common/word-count-mode";
 
-type Db = Pick<PrismaClient, "scene">;
+type Db = Pick<PrismaClient, "scene" | "userSettings">;
 
 export async function syncScenes(
   prisma: Db,
@@ -24,6 +25,7 @@ export async function syncScenes(
   },
 ): Promise<{ scenes: number }> {
   const segments = splitScenes(args.doc, args.chapterId);
+  const mode = await getWordCountMode(prisma, args.userId);
   const existing = await prisma.scene.findMany({
     where: { chapterId: args.chapterId },
     select: { id: true },
@@ -42,7 +44,7 @@ export async function syncScenes(
     const derived = {
       order: seg.order,
       plainText: seg.plainText,
-      wordCount: countWords(seg.plainText),
+      wordCount: countWords(seg.plainText, mode),
     };
     if (existingIds.has(seg.sceneId)) {
       await prisma.scene.update({

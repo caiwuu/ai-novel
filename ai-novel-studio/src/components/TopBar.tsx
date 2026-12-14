@@ -27,6 +27,8 @@ import { formatApiError } from "@/lib/format-error";
 import { useAuth } from "@/lib/auth-context";
 import { useTheme } from "@/lib/theme-context";
 import { CommandPalette } from "./CommandPalette";
+import { BackupImport } from "./BackupImport";
+import { setLiveWordCountMode } from "@/lib/pm-plaintext";
 import {
   IconLogo,
   IconChevronDown,
@@ -1275,24 +1277,37 @@ function SettingsBody({ active }: { active: SettingsTab }) {
           <SettingRow
             label="字数计数规则"
             note={
-              data.wordCountMode === "cjk_strict"
-                ? "全站统一按「中文严格」统计：中日韩按字、英文按词。另一种口径尚未在统计引擎中实现，所以这里暂不提供选择。"
-                : "你的账号里存着「混合」口径，但统计引擎只实现了「中文严格」，实际一直按中文严格计数——点右侧按钮把设置归位。"
+              data.wordCountMode === "char"
+                ? "按所有非空白字符计数（含标点），与多数网文平台投稿 / 稿费的统计口径一致。切换后全部章节会立即按新口径重算。"
+                : "中日韩按字、英文按词，标点不计，与 Word 的「字数」一致。切换后全部章节会立即按新口径重算。"
             }
           >
-            <span className="text-[12.5px] text-text">
-              中文严格（CJK 字 + 英文词）
-            </span>
-            {data.wordCountMode !== "cjk_strict" && (
-              <button
-                onClick={() => void update({ wordCountMode: "cjk_strict" })}
-                disabled={saving}
-                className="px-2 h-7 rounded-md bg-bg text-[11.5px] text-text-soft hover:text-text border border-border-soft disabled:opacity-50"
-                title="你的账号里存着一个统计引擎无法执行的口径，点此归位"
-              >
-                改回中文严格
-              </button>
-            )}
+            <div className="flex gap-1">
+              {(
+                [
+                  ["cjk_strict", "中文严格"],
+                  ["char", "含标点"],
+                ] as const
+              ).map(([v, label]) => (
+                <button
+                  key={v}
+                  onClick={() => {
+                    if (data.wordCountMode === v) return;
+                    setLiveWordCountMode(v);
+                    void update({ wordCountMode: v });
+                  }}
+                  disabled={saving}
+                  className={
+                    "px-2.5 h-7 rounded-md text-[12px] border disabled:opacity-50 " +
+                    (data.wordCountMode === v
+                      ? "bg-brand-soft text-brand border-brand/40"
+                      : "bg-bg text-text-soft border-border-soft hover:text-text")
+                  }
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </SettingRow>
         </>
       )}
@@ -1327,10 +1342,12 @@ function SettingsBody({ active }: { active: SettingsTab }) {
             </button>
           </SettingRow>
           <p className="text-[11.5px] text-text-mute leading-relaxed">
-            包含全部作品、章节正文、人物、世界观、伏笔、灵感与素材。
+            包含全部作品、章节正文、场景、人物、世界观、伏笔、灵感与素材。
             单本书的阅读格式导出（TXT/EPUB/PDF）请用 TopBar「导出」。
-            JSON 导入功能排期中。
           </p>
+          <SettingRow label="从备份恢复">
+            <BackupImport />
+          </SettingRow>
         </div>
       )}
 

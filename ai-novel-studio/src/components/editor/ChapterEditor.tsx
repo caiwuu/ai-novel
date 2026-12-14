@@ -24,7 +24,7 @@ import {
 } from "../icons";
 import { ScrollArea } from "../ui/scroll-area";
 import type { ProseMirrorDoc } from "@/lib/api";
-import { countWordsCjkStrict } from "@/lib/pm-plaintext";
+import { countWordsLive } from "@/lib/pm-plaintext";
 import { FontSize } from "./font-size";
 import { SceneBreak } from "./scene-break";
 
@@ -906,5 +906,5 @@ function AlignPicker({ editor }: { editor: TiptapEditor }) {
 // 曾经用"去空白字符数"，比服务端多算全部中文标点（约 10-15%），
 // 每次自动保存回写服务端字数，底部数字就会当场往下跳一截。
 function countWords(editor: TiptapEditor): number {
-  return countWordsCjkStrict(editor.getText());
+  return countWordsLive(editor.getText());
 }

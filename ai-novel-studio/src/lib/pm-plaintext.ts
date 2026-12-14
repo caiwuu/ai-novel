@@ -163,3 +163,21 @@ export function countWordsCjkStrict(text: string): number {
     (text.match(CJK_REGEX) || []).length + (text.match(WORD_REGEX) || []).length
   );
 }
+
+/**
+ * 用户设置里的字数口径（UserSettings.wordCountMode）。
+ * 编辑器实时字数要与服务端保存时的口径一致，否则每次保存回写数字都会跳。
+ * 由 WriteShell 加载设置时、设置面板修改时写入。
+ */
+export type WordCountMode = "cjk_strict" | "char";
+let liveMode: WordCountMode = "cjk_strict";
+export function setLiveWordCountMode(mode: WordCountMode | string | null | undefined) {
+  liveMode = mode === "char" ? "char" : "cjk_strict";
+}
+
+/** 与后端 countWords(text, mode) 同口径。char = 所有非空白字符（含标点） */
+export function countWordsLive(text: string): number {
+  if (!text) return 0;
+  if (liveMode === "char") return [...text.replace(/\s+/g, "")].length;
+  return countWordsCjkStrict(text);
+}

@@ -510,9 +510,14 @@ export default function WorldviewPage() {
           tpl={applyingTemplate}
           works={works}
           onClose={() => setApplyingTemplate(null)}
-          onApplied={(workTitle, count) => {
+          onApplied={(workTitle, count, skipped) => {
             setApplyingTemplate(null);
-            showToast(`已向《${workTitle}》导入 ${count} 条规则`);
+            showToast(
+              count === 0 && skipped > 0
+                ? `《${workTitle}》已有这些设定，没有重复导入`
+                : `已向《${workTitle}》导入 ${count} 条规则` +
+                    (skipped > 0 ? `（${skipped} 条已存在，已跳过）` : ""),
+            );
             void reload();
           }}
         />
@@ -916,7 +921,7 @@ function ApplyTemplateDialog({
   tpl: WorldTemplateDTO;
   works: WorkSummary[];
   onClose: () => void;
-  onApplied: (workTitle: string, count: number) => void;
+  onApplied: (workTitle: string, count: number, skipped: number) => void;
 }) {
   const [target, setTarget] = useState<string>("");
   const [busy, setBusy] = useState(false);
@@ -940,7 +945,7 @@ function ApplyTemplateDialog({
     try {
       const r = await apiWorldTemplates.apply(tpl.id, { targetWorkId: target });
       const tw = works.find((w) => w.id === target);
-      onApplied(tw?.title ?? "目标作品", r.createdEntryIds.length);
+      onApplied(tw?.title ?? "目标作品", r.createdEntryIds.length, r.skippedTitles?.length ?? 0);
     } catch (e) {
       setErr(formatApiError(e, { fallback: "应用失败，请重试" }));
     } finally {

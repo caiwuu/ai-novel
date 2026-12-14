@@ -10,6 +10,7 @@ import {
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { UsageService } from "../usage/usage.service";
+import { getWordCountMode } from "../../common/word-count-mode";
 import { newId } from "../../common/ulid";
 import {
   countWords,
@@ -234,7 +235,7 @@ export class ChaptersService {
       } else {
         validateProseMirrorDoc(dto.contentJson);
         const plain = pmToPlainText(dto.contentJson as ProseMirrorDoc);
-        newWords = countWords(plain);
+        newWords = countWords(plain, await getWordCountMode(this.prisma, userId));
         data.contentJson = dto.contentJson as unknown as Prisma.InputJsonValue;
         data.plainText = plain;
         newPlainText = plain;

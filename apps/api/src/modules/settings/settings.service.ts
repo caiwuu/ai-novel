@@ -4,6 +4,7 @@ import type {
   UserSettingsDTO,
 } from "@ai-novel/shared";
 import { PrismaService } from "../../prisma/prisma.service";
+import { invalidateWordCountMode, normalizeMode, recountAll } from "../../common/word-count-mode";
 
 @Injectable()
 export class SettingsService {
@@ -37,6 +38,11 @@ export class SettingsService {
     if (input.themeMode !== undefined) data.themeMode = input.themeMode;
     if (input.shortcuts !== undefined) data.shortcuts = input.shortcuts;
 
+    const before =
+      input.wordCountMode !== undefined
+        ? normalizeMode((await this.prisma.userSettings.findUnique({ where: { userId }, select: { wordCountMode: true } }))?.wordCountMode)
+        : null;
+
     const row = await this.prisma.userSettings.upsert({
       where: { userId },
       create: {
@@ -46,6 +52,10 @@ export class SettingsService {
       },
       update: data,
     });
+    if (before !== null && before !== normalizeMode(row.wordCountMode)) {
+      invalidateWordCountMode(userId);
+      await recountAll(this.prisma, userId, normalizeMode(row.wordCountMode));
+    }
     return mapToDTO(row);
   }
 }
@@ -84,7 +94,7 @@ function mapToDTO(row: {
 }): UserSettingsDTO {
   return {
     autoSaveInterval: row.autoSaveInterval,
-    wordCountMode: row.wordCountMode as "cjk_strict" | "mixed",
+    wordCountMode: normalizeMode(row.wordCountMode),
     themeMode: row.themeMode as "light" | "dark",
     contextPrevChapters: row.contextPrevChapters,
     aiTemperatureOffset: row.aiTemperatureOffset,

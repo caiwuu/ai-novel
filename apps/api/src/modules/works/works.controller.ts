@@ -44,8 +44,14 @@ export class WorksController {
 
   /** 软删作品（deletedAt 置位）；列表 / 详情 / 搜索均已按 deletedAt 过滤 */
   @Delete(":id")
-  async remove(@Req() req: Request, @Param("id") id: string) {
+  async remove(
+    @Req() req: Request,
+    @Param("id") id: string,
+    @Query("hard") hard?: string,
+  ) {
     const { userId } = getTenant(req);
+    // ?hard=true：永久删除，仅限已在回收站的作品
+    if (hard === "true" || hard === "1") return this.works.hardRemove(userId, id);
     return this.works.softRemove(userId, id);
   }
 

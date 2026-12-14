@@ -745,7 +745,8 @@ export interface UserSettingsDTO {
   // 写作偏好
   /** 停笔多久后自动保存（秒，1-10） */
   autoSaveInterval: number;
-  wordCountMode: "cjk_strict" | "mixed";
+  /** cjk_strict：中日韩按字、拉丁按词、标点不计；char：所有非空白字符（含标点，多数投稿平台口径） */
+  wordCountMode: "cjk_strict" | "char";
   /**
    * AI 续写 / 改写时带几章前文摘要。
    * -1 = 从当前章一路带到第 1 章；0 = 不带前文；默认 3。
@@ -774,7 +775,7 @@ export interface UserSettingsDTO {
 
 export interface UpdateUserSettingsInput {
   autoSaveInterval?: number;
-  wordCountMode?: "cjk_strict" | "mixed";
+  wordCountMode?: "cjk_strict" | "char";
   /** -1 = 全部前文，0 = 不带，其余为章数 */
   contextPrevChapters?: number;
   aiTemperatureOffset?: number;
@@ -1035,6 +1036,8 @@ export interface ApplyWorldTemplateInput {
 export interface ApplyWorldTemplateResponse {
   /** 新建的 WorldEntry id 列表 */
   createdEntryIds: string[];
+  /** 目标作品已有同分类同名设定而跳过的条目标题 */
+  skippedTitles: string[];
 }
 
 // ===== M7.2.1 灵感库 =====
@@ -1208,3 +1211,25 @@ export interface GlobalSearchResponse {
  * 统一取"第一卷"量级的 10 万，写长篇的作者到时候改一次即可。
  */
 export const DEFAULT_TARGET_WORDS = 100_000;
+
+// =============================================================================
+// 备份导入（POST /backup/import）
+// =============================================================================
+
+/** 导入以「副本」方式进行：全部换新 id，不覆盖现有数据 */
+export interface BackupImportResult {
+  works: number;
+  chapters: number;
+  characters: number;
+  worldEntries: number;
+  foreshadows: number;
+  relations: number;
+  inspirations: number;
+  materials: number;
+  /** 被跳过的行（回收站里的、引用断了的、与现有全局灵感/素材重复的） */
+  skipped: number;
+  /** 当前账号原本没有设置时才会套用备份里的设置 */
+  settingsApplied: boolean;
+  /** 新建作品的 id，前端用来提供「打开」入口 */
+  workIds: string[];
+}

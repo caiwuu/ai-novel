@@ -17,7 +17,7 @@ import type {
   ListWorksQueryDto,
   UpdateWorkDto,
 } from "./dto";
-import { NotFoundException } from "@nestjs/common";
+import { NotFoundException, ConflictException } from "@nestjs/common";
 
 
 @Injectable()
@@ -145,6 +145,30 @@ export class WorksService {
           },
         });
       }
+    }
+    return { ok: true };
+  }
+
+  /**
+   * 永久删除：只允许回收站里的作品（与章节同语义），防止一次误调用直接毁掉在写的书。
+   * 卷 / 章 / 场景 / 角色 / 设定 / 伏笔 / 报告 / 导出记录随外键级联删除；
+   * 绑定此作品的灵感与素材不删，外键 SetNull 后变为全局条目（那是作者自己收藏的东西）；
+   * AITask 只存 workId 字符串、无外键，保留用于成本统计。
+   */
+  async hardRemove(userId: string, id: string): Promise<{ ok: true }> {
+    const res = await this.prisma.work.deleteMany({
+      where: { id, userId, deletedAt: { not: null } },
+    });
+    if (res.count === 0) {
+      const exists = await this.prisma.work.findFirst({ where: { id, userId }, select: { deletedAt: true } });
+      if (!exists) {
+        throw new NotFoundException({
+          error: { code: ERROR_CODES.WORK_NOT_FOUND, message: "作品不存在" },
+        });
+      }
+      throw new ConflictException({
+        error: { code: ERROR_CODES.WORK_NOT_IN_TRASH, message: "只能永久删除回收站里的作品，请先删除" },
+      });
     }
     return { ok: true };
   }

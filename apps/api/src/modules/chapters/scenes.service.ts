@@ -22,6 +22,7 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { countWords, pmToPlainText } from "../../common/prosemirror";
 import { joinSceneNodes, splitSceneNodes } from "../../common/scene-split";
 import { hashPlainText } from "./chapters.service";
+import { getWordCountMode } from "../../common/word-count-mode";
 import { syncScenes } from "./scene-sync";
 
 @Injectable()
@@ -170,6 +171,7 @@ export class ScenesService {
           { id: dst.id, workId: dst.workId, doc: joinSceneNodes(dstGroups) },
         ];
 
+    const mode = await getWordCountMode(this.prisma, userId);
     for (const u of updates) {
       const plain = pmToPlainText(u.doc);
       await this.prisma.chapter.update({
@@ -177,7 +179,7 @@ export class ScenesService {
         data: {
           contentJson: u.doc as unknown as Prisma.InputJsonValue,
           plainText: plain,
-          wordCount: countWords(plain),
+          wordCount: countWords(plain, mode),
           contentHash: hashPlainText(plain),
           version: { increment: 1 },
         },

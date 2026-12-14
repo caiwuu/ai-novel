@@ -266,8 +266,21 @@ export class CrossWorldService {
         })
       : [];
     const created: string[] = [];
+    const skippedTitles: string[] = [];
     await this.prisma.$transaction(async (tx) => {
+      // 同一作品里已有同分类同名的设定就跳过：模板重复应用（或应用回源作品）不该造出一堆双胞胎条目
+      const existing = await tx.worldEntry.findMany({
+        where: { workId: work.id },
+        select: { category: true, title: true },
+      });
+      const have = new Set(existing.map((x) => `${x.category}\u0000${x.title.trim()}`));
       for (const e of sourceEntries) {
+        const key = `${e.category}\u0000${e.title.trim()}`;
+        if (have.has(key)) {
+          skippedTitles.push(e.title);
+          continue;
+        }
+        have.add(key);
         const newEntryId = newId("we");
         await tx.worldEntry.create({
           data: {
@@ -287,7 +300,7 @@ export class CrossWorldService {
         created.push(newEntryId);
       }
     });
-    return { createdEntryIds: created };
+    return { createdEntryIds: created, skippedTitles };
   }
 }
 

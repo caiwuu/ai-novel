@@ -6,6 +6,7 @@
  *   const created = await api.post<WorkSummary>("/works", { title: "..." });
  */
 import type {
+  BackupImportResult,
   AITaskHistoryDetail,
   AITaskHistoryItem,
   AITaskHistoryQuery,
@@ -270,6 +271,8 @@ export const apiWorks = {
   remove: (id: string) => api.delete<{ ok: true }>(`/works/${id}`),
   /** 从回收站恢复 */
   restore: (id: string) => api.post<WorkSummary>(`/works/${id}/restore`),
+  /** 永久删除（仅回收站中的作品） */
+  hardRemove: (id: string) => api.delete<{ ok: true }>(`/works/${id}?hard=true`),
 };
 
 export const apiChapters = {
@@ -737,6 +740,17 @@ export const apiSearch = {
 };
 
 /** §M7.3 工作台 4 卡：同步执行 LLM 工具，10-30s 出结果 */
+/** 全量备份。export 走浏览器直链下载（apiBase()/backup/export），这里只有导入 */
+export const apiBackup = {
+  /** 直接发文件原文：几十 MB 的备份没必要先 parse 再 stringify 一遍 */
+  importText: (jsonText: string) =>
+    api.post<BackupImportResult>("/backup/import", undefined, {
+      method: "POST",
+      body: jsonText,
+      headers: { "Content-Type": "application/json" },
+    }),
+};
+
 export const apiTools = {
   inspireSeeds: (body: ToolInspireSeedsInput) =>
     api.post<ToolRunResponse<ToolInspireSeedsOutput>>(
