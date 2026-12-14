@@ -284,6 +284,8 @@ export interface ToolWorldBatchInput {
 
 export interface ToolWorldBatchOutput {
   rules: WorldEntryDraft[];
+  /** 绑定作品时，与书里已有设定同名而被跳过的条目标题 */
+  skippedDuplicates?: string[];
 }
 
 // -----------------------------------------------------------------------------
@@ -304,6 +306,8 @@ export interface ToolCharacterBatchInput {
 
 export interface ToolCharacterBatchOutput {
   characters: CharacterDraft[];
+  /** 绑定作品时，与书里已有角色同名而被跳过的名字 */
+  skippedDuplicates?: string[];
 }
 
 // -----------------------------------------------------------------------------

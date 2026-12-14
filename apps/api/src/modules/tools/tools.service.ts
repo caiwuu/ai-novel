@@ -192,10 +192,14 @@ export class ToolsService {
       built,
       input.workId ?? null,
       () => MOCK_WORLD_BATCH,
-      (out) => ({
-        ...out,
-        rules: out.rules.filter((r) => !existing.has(normName(r.title))),
-      }),
+      (out) => {
+        const skipped = out.rules.filter((r) => existing.has(normName(r.title))).map((r) => r.title);
+        return {
+          ...out,
+          rules: out.rules.filter((r) => !existing.has(normName(r.title))),
+          ...(skipped.length ? { skippedDuplicates: skipped } : {}),
+        };
+      },
     );
   }
 
@@ -229,10 +233,14 @@ export class ToolsService {
       built,
       input.workId ?? null,
       () => MOCK_CHARACTER_BATCH,
-      (out) => ({
-        ...out,
-        characters: out.characters.filter((c) => !existing.has(normName(c.name))),
-      }),
+      (out) => {
+        const skipped = out.characters.filter((c) => existing.has(normName(c.name))).map((c) => c.name);
+        return {
+          ...out,
+          characters: out.characters.filter((c) => !existing.has(normName(c.name))),
+          ...(skipped.length ? { skippedDuplicates: skipped } : {}),
+        };
+      },
     );
   }
 
