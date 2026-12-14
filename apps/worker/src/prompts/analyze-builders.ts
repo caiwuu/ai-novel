@@ -57,6 +57,9 @@ const CONSISTENCY_ISSUES_SHAPE = `仅返回 JSON，字段名必须与下面完�
 
 export interface ChapterCheckCtx {
   workTitle: string;
+  /** 题材 / 风格：节奏与爽点要按类型判断，慢热悬疑不能用爽文的密度去量 */
+  workGenre?: string | null;
+  workStyle?: string | null;
   workCore: {
     desire: string | null;
     obstacle: string | null;
@@ -256,6 +259,15 @@ export const chapterCheckBuilder: PromptBuilder<ChapterCheckCtx> = {
 
 【证据要求】每条 issue 的 detail 必须指出本章里的具体情节、对话或动作作为证据。
 写不出具体证据的，就不要报这条。禁止"整体感觉略平淡"这类无法定位的评价。
+
+【按题材判断节奏与爽点】作品题材：${ctx.workGenre || "未填"}；风格：${ctx.workStyle || "未填"}。
+pacing_low / excitement_lack 要以这个题材的读者预期为准：悬疑、文学、慢热类作品靠氛围、悬念和信息递进推动，
+"以氛围铺陈为主"本身不是问题——只有本章**既没有新信息、也没有关系或局势变化**时才报 pacing_low；
+excitement_lack 只在本章本该兑现的期待（前文铺好的对峙、揭秘）被一笔带过时才报，不要拿"打脸 / 解气"去要求每一章。
+
+【ooc 的定义】ooc 是角色**做了**与设定相反的事（设定从不说谎却当众撒谎）。
+某个缺陷或特质"本章没出现 / 没被触发 / 没体现"不是 ooc，不要报——缺陷长期缺席由全书角色检查负责。
+只被提及、没有实际行动的角色不做判断，也不要为此产出 issue。
 
 【只评已写的】不要因为"缺少某某内容"而报问题，除非本章目标明确要求它。
 不要评价与本章无关的全书结构问题（那是全书体检的事）。

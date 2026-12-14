@@ -1,3 +1,4 @@
+import { genreLabel, styleLabel } from "@ai-novel/shared";
 import { getPrisma } from "../db";
 import type { OnboardingContext } from "../prompts/types";
 import type { CharacterDraft, WorldEntryDraft } from "@ai-novel/shared";
@@ -19,9 +20,9 @@ export async function loadOnboardingContext(
   return {
     onboardingId,
     oneLiner: draft.oneLiner ?? "",
-    genre: draft.genre,
+    genre: genreLabel(draft.genre),
     tags: draft.labels ?? [],
-    style: draft.style,
+    style: styleLabel(draft.style),
     core: {
       desire: draft.desire,
       obstacle: draft.obstacle,

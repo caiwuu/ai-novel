@@ -66,8 +66,26 @@ function dropNoiseIssues<T extends { category: string; title: string; detail: st
   });
 }
 
+/**
+ * 「特质没出现」不是 OOC：OOC 是角色做了与设定相反的事。
+ * 真实模型（DeepSeek V4）在 14 章 demo 上给出 13 条"苏离的盲信缺陷在本章未被触发 / 未体现"，
+ * 每章一条，而全书角色一致性检查本来就会看缺陷长期缺席——逐章重复只是噪音。
+ */
+const TRAIT_NOT_SHOWN_RE =
+  /(未|没有|没).{0,6}(体现|触发|触及|触碰|起作用|发挥作用|测试|考验|展现|表现出)|缺席/;
+/** 「无从判断」类：模型自己承认没依据，却仍然产出一条 issue */
+const NO_BASIS_RE = /(无|没有)(实际)?(出场|行为)可判|无从判断|无法判断|不足以判断|仅被提及/;
+
+function dropNonFindings<T extends { category: string; title: string }>(issues: T[]): T[] {
+  return issues.filter((i) => {
+    if (NO_BASIS_RE.test(i.title)) return false;
+    if (i.category === "ooc" && TRAIT_NOT_SHOWN_RE.test(i.title)) return false;
+    return true;
+  });
+}
+
 /** 仅供测试脚本使用 */
-export const __testing = { dropNoiseIssues };
+export const __testing = { dropNoiseIssues, dropNonFindings };
 
 // ---------------------------------------------------------------------------
 // 同输出内去重:相同 (level, category, title) 视为同一类问题,只保留首条。
@@ -116,7 +134,7 @@ export async function writeChapterCheck(args: {
 
   // 同输出内去重(LLM 偶尔给同标题多条)
   const dedupedIssues = dropNoiseIssues(
-    dedupSameTitle(args.output.issues),
+    dropNonFindings(dedupSameTitle(args.output.issues)),
     ch.plainText ?? "",
   );
 
@@ -227,7 +245,7 @@ export async function writeConsistencyIssues(args: {
   const prisma = getPrisma();
 
   // 1) 本次输出内自去重
-  const localDeduped = dedupSameTitle(args.output.issues);
+  const localDeduped = dropNonFindings(dedupSameTitle(args.output.issues));
 
   // 2) 跨同 task 调用去重:本次 analyze 父任务已写入的同 (scope, level, category, title)
   //    视为同一类问题,跳过本 scopeId 的重复入库。

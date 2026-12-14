@@ -109,16 +109,28 @@ export async function processEditorRewriteOrPolish(task: {
     };
     const provider = env.LLM_MOCK ? mockLLM : getLLM();
     const throttle = createStreamThrottle(taskId);
+    // 越界守卫：模型常把选区「后文」接着写出来（实测增强冲突把紧跟选区的两句原文也输出了），
+    // 前端按选区替换后正文就重复了。改写是流式直接进编辑器的，事后裁剪来不及，
+    // 所以在流上判断：一旦输出里出现后文开头那几个字，就只保留之前的部分并掐断。
+    const guard = createOverrunGuard(ctx.selection.after);
+    const abort = new AbortController();
     let llmRes: LLMChatResult;
     try {
-      llmRes = await provider.chatStream(llmReq, async (delta) => {
-        await throttle.push(delta);
+      llmRes = await provider.chatStream({ ...llmReq, signal: abort.signal }, async (delta) => {
+        const piece = guard.push(delta);
+        if (piece) await throttle.push(piece);
+        if (guard.overrun) abort.abort();
       });
-      await throttle.flush();
     } catch (e) {
       if (e instanceof TaskCancelledError) throw e;
-      throw mapLLMError(e);
+      if (!guard.overrun) throw mapLLMError(e);
+      // 我们自己掐断的流：不是错误。用量拿不到，按已产出长度估一个下限
+      llmRes = { content: guard.text, promptTokens: 0, completionTokens: guard.text.length, modelUsed: env.LLM_DEFAULT_MODEL, finishReason: "overrun_trimmed" };
     }
+    const tail = guard.finish();
+    if (tail) await throttle.push(tail);
+    await throttle.flush();
+    llmRes = { ...llmRes, content: guard.text };
 
     const out: RewriteOutput = {
       text: llmRes.content,
@@ -199,3 +211,52 @@ function tag(orig: unknown, code: string, message: string): Error {
   (err as unknown as { cause: unknown }).cause = orig;
   return err;
 }
+
+/**
+ * 流式越界检测。marker = 后文开头 10 个非空白字符（够独特，不会误伤）。
+ * 末尾始终扣住 marker.length-1 个字符不往外推：这样 marker 的前半截永远不会先流进编辑器。
+ */
+export function createOverrunGuard(after: string) {
+  const marker = (after ?? "").replace(/^\s+/, "").slice(0, 10);
+  const active = marker.length >= 6;
+  const hold = active ? marker.length - 1 : 0;
+  let acc = "";
+  let emitted = 0;
+  let cut = -1;
+  return {
+    get overrun() {
+      return cut >= 0;
+    },
+    /** 最终正文（越界时已裁掉后文部分） */
+    get text() {
+      return (cut >= 0 ? acc.slice(0, cut) : acc).replace(/\s+$/, "");
+    },
+    /** 喂入 delta，返回此刻可以安全推给前端的增量 */
+    push(delta: string): string {
+      if (cut >= 0) return "";
+      acc += delta;
+      if (active) {
+        const idx = acc.indexOf(marker);
+        if (idx >= 0) {
+          cut = idx;
+          const safe = acc.slice(0, idx).replace(/\s+$/, "");
+          const out = safe.slice(emitted);
+          emitted = Math.max(emitted, safe.length);
+          return out;
+        }
+      }
+      const safeEnd = Math.max(emitted, acc.length - hold);
+      const out = acc.slice(emitted, safeEnd);
+      emitted = safeEnd;
+      return out;
+    },
+    /** 流结束：把扣住的尾巴放出去 */
+    finish(): string {
+      const final = this.text;
+      const out = final.slice(emitted);
+      emitted = final.length;
+      return out;
+    },
+  };
+}
+

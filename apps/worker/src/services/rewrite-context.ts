@@ -1,3 +1,4 @@
+import { genreLabel, styleLabel } from "@ai-novel/shared";
 /**
  * §19.2 paragraph_rewrite / polish 选区上下文加载器。
  *
@@ -202,7 +203,7 @@ export async function loadRewriteContext(
       title: chapter.title,
       goal: chapter.goal,
       pacingLabel: chapter.pacingLabel,
-      style: chapter.work.style,
+      style: styleLabel(chapter.work.style),
     },
     workCore: {
       desire: chapter.work.coreDesire,
@@ -212,8 +213,8 @@ export async function loadRewriteContext(
       cost: chapter.work.coreCost,
     },
     workMeta: {
-      genre: chapter.work.genre,
-      style: chapter.work.style,
+      genre: genreLabel(chapter.work.genre),
+      style: styleLabel(chapter.work.style),
       tags: chapter.work.tags ?? [],
     },
     selection: {

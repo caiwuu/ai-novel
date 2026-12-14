@@ -1,5 +1,6 @@
 "use client";
 
+import { issueCategoryLabel } from "@/lib/issue-labels";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -51,26 +52,71 @@ const PACING_FALLBACK = "var(--color-brand)";
 const countLevel = (rows: ConsistencyIssueDTO[], level: string): number =>
   rows.filter((r) => r.level === level).length;
 
-/** 同标题同级别同类别的问题归成一组，一行展示、一次清掉 */
+/** 同类问题归成一组，一行展示、一次清掉 */
 interface IssueGroup {
   key: string;
   head: ConsistencyIssueDTO;
   items: ConsistencyIssueDTO[];
+  /** 跨章合并组：同一类章节问题出现在 ≥3 章时归成一行，标题按类别重写 */
+  merged?: { title: string; chapterCount: number };
 }
 
+const LEVEL_RANK: Record<string, number> = { high: 0, mid: 1, low: 2 };
+/** 同类章节问题出现在这么多章及以上就合并成一行 */
+const MERGE_MIN_CHAPTERS = 3;
+
 /**
- * 按 (level, category, title) 归组。
- * 保持原顺序（后端已按 level → createdAt 排好），组内首条作为展示代表。
+ * 归组规则：
+ *   1. 章节级（scope=chapter）问题按类别统计涉及章数，≥3 章的整类合并成一行——
+ *      真实模型对慢热的书会逐章给出措辞略有不同的"全章以氛围铺陈为主"，
+ *      11 条几乎一样的问题只会让作者放弃看这一栏；合并后展开仍能看到每章的具体说法。
+ *      合并组的级别取组内最高。
+ *   2. 其余按 (level, category, title) 归组（模型在不同处给出同一标题）。
+ * 保持原顺序（后端已按 level → createdAt 排好）。
  */
 function groupIssues(rows: ConsistencyIssueDTO[]): IssueGroup[] {
+  const chapterCats = new Map<string, ConsistencyIssueDTO[]>();
+  for (const r of rows) {
+    if (r.scope !== "chapter") continue;
+    const list = chapterCats.get(r.category) ?? [];
+    list.push(r);
+    chapterCats.set(r.category, list);
+  }
+  const mergedCats = new Set(
+    [...chapterCats.entries()]
+      .filter(([, list]) => new Set(list.flatMap((i) => i.chapterRefs.length ? i.chapterRefs : [i.scopeId])).size >= MERGE_MIN_CHAPTERS)
+      .map(([cat]) => cat),
+  );
+
   const map = new Map<string, IssueGroup>();
   for (const r of rows) {
+    if (r.scope === "chapter" && mergedCats.has(r.category)) {
+      const key = `merged|${r.category}`;
+      const hit = map.get(key);
+      if (hit) {
+        hit.items.push(r);
+        if ((LEVEL_RANK[r.level] ?? 3) < (LEVEL_RANK[hit.head.level] ?? 3)) hit.head = r;
+      } else {
+        map.set(key, { key, head: r, items: [r], merged: { title: "", chapterCount: 0 } });
+      }
+      continue;
+    }
     const key = `${r.level}|${r.category}|${r.title.trim()}`;
     const hit = map.get(key);
     if (hit) hit.items.push(r);
     else map.set(key, { key, head: r, items: [r] });
   }
-  return [...map.values()];
+  const groups = [...map.values()];
+  for (const g of groups) {
+    if (!g.merged) continue;
+    const n = new Set(g.items.flatMap((i) => (i.chapterRefs.length ? i.chapterRefs : [i.scopeId]))).size;
+    g.merged = { title: `${issueCategoryLabel(g.head.category)} · ${n} 章`, chapterCount: n };
+  }
+  // 合并组的级别可能被提升，重新按级别排（同级保持原相对顺序）
+  return groups
+    .map((g, i) => ({ g, i }))
+    .sort((a, b) => (LEVEL_RANK[a.g.head.level] ?? 3) - (LEVEL_RANK[b.g.head.level] ?? 3) || a.i - b.i)
+    .map((x) => x.g);
 }
 
 /**
@@ -461,7 +507,8 @@ export default function AnalyzePage() {
               desc={
                 issuesUnavailable
                   ? "问题列表未能加载"
-                  : `未解决问题：高 ${countLevel(issues, "high")} · 中 ${countLevel(issues, "mid")} · 低 ${countLevel(issues, "low")}`
+                  : `未解决问题：高 ${countLevel(issues, "high")} · 中 ${countLevel(issues, "mid")} · 低 ${countLevel(issues, "low")}` +
+                    (issueGroups.length < issues.length ? `（归并为 ${issueGroups.length} 项）` : "")
               }
               colSpan={7}
               icon={<IconLightning width={14} height={14} className="text-brand" />}
@@ -1096,9 +1143,9 @@ function Issue({
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <span className="text-[12.5px] font-medium text-text truncate flex-1">
-            {issue.title}
+            {group.merged ? group.merged.title : issue.title}
           </span>
-          {group.items.length > 1 && (
+          {!group.merged && group.items.length > 1 && (
             <span
               title={`同类问题在 ${group.items.length} 处出现`}
               className="shrink-0 px-1.5 py-0.5 rounded bg-bg text-text-mute text-[10.5px]"
@@ -1136,7 +1183,26 @@ function Issue({
             ))}
           </div>
         )}
-        {issue.detail && (
+        {group.merged ? (
+          expanded ? (
+            <ul className="mt-1.5 space-y-1.5">
+              {[...group.items]
+                .map((it) => ({ it, ch: chapters.find((c) => c.id === (it.chapterRefs[0] ?? it.scopeId)) }))
+                .sort((a, b) => (a.ch?.number ?? 0) - (b.ch?.number ?? 0))
+                .map(({ it, ch }) => (
+                  <li key={it.id} className="text-[11.5px] leading-relaxed">
+                    <span className="text-text-mute">{ch ? `第${ch.number}章` : "某章"}：</span>
+                    <span className="text-text">{it.title}</span>
+                    {it.detail && <span className="block text-text-soft">{it.detail}</span>}
+                  </li>
+                ))}
+            </ul>
+          ) : (
+            <p className="text-[11.5px] text-text-soft mt-1 line-clamp-2">
+              例：{issue.title}。点开看每章的具体情况。
+            </p>
+          )
+        ) : issue.detail && (
           <p
             className={`text-[11.5px] text-text-soft mt-1 leading-relaxed ${
               expanded ? "" : "line-clamp-2"
@@ -1146,7 +1212,7 @@ function Issue({
           </p>
         )}
         {/* 之前 fix 被塞在 detail 的 <p> 里：detail 为 null 时会渲染一个空段落 */}
-        {expanded && issue.fix && (
+        {expanded && !group.merged && issue.fix && (
           <p className="text-[11.5px] text-brand mt-1 leading-relaxed">
             建议：{issue.fix}
           </p>

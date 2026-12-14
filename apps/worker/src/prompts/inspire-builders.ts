@@ -8,14 +8,26 @@
 import { z } from "zod";
 import type { PromptBuildResult } from "./types";
 import type { InspireContext } from "../services/inspire-context";
-import { ANTI_CLICHE_RULES, PUNCTUATION_RULES } from "./style-guard";
+import { ANTI_CLICHE_RULES, punctuationRules } from "./style-guard";
 
 /**
  * 部分 inspire 候选（开场段落、金句）会被用户一键插进正文，
  * 所以这两类必须和 continue / rewrite 受同一套文风约束，否则插进去一眼假。
  */
-const INSERTABLE_PROSE_GUARD = `${PUNCTUATION_RULES}
+function insertableGuard(ctx: InspireContext): string {
+  return `${punctuationRules(ctx.quoteStyle ?? "curly")}
 ${ANTI_CLICHE_RULES}`;
+}
+
+/**
+ * 引号规则放在每个 inspire 任务的 user 开头：开场、金句、反派台词、反转都可能带对话，
+ * 而 INSERTABLE_PROSE_GUARD 里写死的是 “”。本书用「」时这一行覆盖它。
+ */
+function quoteLine(ctx: InspireContext): string {
+  return ctx.quoteStyle === "corner"
+    ? "【引号】本书对话一律用直角引号「」（嵌套用『』）。你输出的所有对话、台词都必须用「」，不要用 “”。\n\n"
+    : "";
+}
 
 export type InspireTaskType =
   | "inspire_openings"
@@ -44,8 +56,12 @@ interface InspireBuilder {
 // 公共
 // ---------------------------------------------------------------------------
 
+const ROLE_ZH: Record<string, string> = {
+  hero: "主角", heroine: "女主", villain: "反派", ally: "盟友", mystery: "神秘角色", other: "配角",
+};
+
 function commonHeader(ctx: InspireContext): string {
-  return `《${ctx.workTitle}》
+  return `${quoteLine(ctx)}《${ctx.workTitle}》
 - 类型：${ctx.workMeta.genre || "未设"}
 - 风格：${ctx.workMeta.style || "未设"}${ctx.workMeta.tags.length ? `\n- 标签：${ctx.workMeta.tags.slice(0, 6).join("、")}` : ""}
 - 主角欲望：${ctx.workCore.desire || "（未设）"}
@@ -58,13 +74,13 @@ function commonHeader(ctx: InspireContext): string {
 - 当前节奏：${ctx.chapter.pacingLabel || "（未标）"}
 - 本章进度：${ctx.chapter.tailExcerpt ? "已开写" : "尚未动笔（空章）"}
 
-已存在角色（新候选不要与这些重名）：
+已存在角色（新候选不要与这些重名，也不要与他们的身份 / 职位重复；称呼他们时性别要与简介一致）：
 ${
   ctx.characters.length
     ? ctx.characters
         .map(
           (c) =>
-            `- ${c.name}（${c.roleType}）${c.desire ? "，动机：" + c.desire : ""}`,
+            `- ${c.name}（${ROLE_ZH[c.roleType] ?? c.roleType}）${c.intro ? "：" + c.intro.slice(0, 60) : ""}${c.desire ? "；动机：" + c.desire : ""}`,
         )
         .join("\n")
     : "（无）"
@@ -146,7 +162,7 @@ export const inspireOpeningsBuilder: InspireBuilder = {
 - hook：一句话告诉作者这条开场能勾起什么悬念，写给作者看，不进正文。
 - title 10-15 字，概括这条开场的路数。${hint ? `\n用户偏好（优先级最高）：${hint.trim()}` : ""}
 
-${INSERTABLE_PROSE_GUARD}
+${insertableGuard(ctx)}
 
 只返回 JSON：
 { "items": [ { "title": "...", "opening": "...", "hook": "..." } x5 ] }`;
@@ -445,7 +461,7 @@ export const inspirePunchlineBuilder: InspireBuilder = {
 ⚠ 禁止：鸡汤（"只要努力就会…"）、"古人云"、翻译腔（"这就是我所谓的…"）、
 网络流行语、成功学口号、把道理直接说穿的总结句。${hint ? `\n用户偏好（优先级最高）：${hint.trim()}` : ""}
 
-${INSERTABLE_PROSE_GUARD}
+${insertableGuard(ctx)}
 
 只返回 JSON：
 { "items": [ { "line": "...", "scene": "..." } x5 ] }`;

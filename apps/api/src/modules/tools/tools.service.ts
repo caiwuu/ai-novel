@@ -16,8 +16,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import {
-  ERROR_CODES,
+import {  ERROR_CODES,
   type AITaskType,
   type ToolCharacterBatchInput,
   type ToolCharacterBatchOutput,
@@ -29,6 +28,8 @@ import {
   type ToolRunResponse,
   type ToolWorldBatchInput,
   type ToolWorldBatchOutput,
+  genreLabel,
+  styleLabel,
 } from "@ai-novel/shared";
 import { ulid } from "ulid";
 import { z } from "zod";
@@ -81,6 +82,8 @@ export class ToolsService {
           "deepseek-chat",
         ),
         timeoutMs: Number(this.config.get<string>("LLM_TIMEOUT_MS", "90000")),
+        extraHeaders: this.config.get<string>("LLM_EXTRA_HEADERS", ""),
+        thinking: this.config.get<string>("LLM_THINKING", ""),
       });
     }
     return this.llm;
@@ -131,9 +134,13 @@ export class ToolsService {
         coreCost: true,
         chapters: {
           where: { deletedAt: null },
-          select: { number: true, title: true },
+          select: { number: true, title: true, summary: true },
           orderBy: { number: "asc" },
           take: 60,
+        },
+        characters: {
+          select: { name: true, roleType: true, intro: true },
+          take: 12,
         },
       },
     });
@@ -144,8 +151,8 @@ export class ToolsService {
     }
     const built = buildOutlineGen(input, {
       workTitle: work.title,
-      workGenre: work.genre,
-      workStyle: work.style,
+      workGenre: genreLabel(work.genre),
+      workStyle: styleLabel(work.style),
       coreDesire: work.coreDesire,
       coreObstacle: work.coreObstacle,
       coreFlaw: work.coreFlaw,
@@ -154,7 +161,9 @@ export class ToolsService {
       existingChapters: work.chapters.map((c) => ({
         number: c.number,
         title: c.title,
+        summary: c.summary,
       })),
+      characters: work.characters,
     });
     return this.runJsonTool<ToolOutlineGenOutput>(
       userId,

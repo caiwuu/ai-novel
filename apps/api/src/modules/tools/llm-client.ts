@@ -6,6 +6,7 @@
  *  - 不支持 onDelta 流式回调
  *  - mock 不基于业务 type，直接由 caller 提供 stub
  */
+import { llmThinkingField, parseLlmExtraHeaders } from "@ai-novel/shared";
 import OpenAI from "openai";
 
 export interface LLMChatRequest {
@@ -38,6 +39,8 @@ export interface LLMConfig {
   apiKey: string;
   defaultModel: string;
   timeoutMs: number;
+  extraHeaders?: string;
+  thinking?: string;
 }
 
 export class ToolsLLMClient {
@@ -50,8 +53,12 @@ export class ToolsLLMClient {
       baseURL: cfg.baseURL,
       apiKey: cfg.apiKey || "missing",
       timeout: cfg.timeoutMs,
+      defaultHeaders: parseLlmExtraHeaders(cfg.extraHeaders, `ses_ainovel_api_${process.pid}`),
     });
+    this.thinking = llmThinkingField(cfg.thinking);
   }
+
+  private thinking: ReturnType<typeof llmThinkingField>;
 
   async chat(req: LLMChatRequest): Promise<LLMChatResult> {
     const res = await this.client.chat.completions.create({
@@ -64,6 +71,7 @@ export class ToolsLLMClient {
       ...(req.frequencyPenalty ? { frequency_penalty: req.frequencyPenalty } : {}),
       ...(req.presencePenalty ? { presence_penalty: req.presencePenalty } : {}),
       response_format: this.toOpenAIResponseFormat(req.responseFormat),
+      ...(this.thinking as object),
       stream: false,
     });
     const choice = res.choices[0];

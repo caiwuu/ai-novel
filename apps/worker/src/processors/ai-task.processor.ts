@@ -633,8 +633,12 @@ async function processContinueVariantsTask(task: {
     const { llmRes, parsed } = await runJsonLLMWithRetry<unknown>(
       built,
       ContinueVariantsSchema as never,
-      "上次输出不合规：必须恰好 3 个 variants，text 120-200 字。仅返回 JSON。",
+      "上次输出不合规：必须恰好 3 个 variants，text 150-250 字且以完整句子收尾。仅返回 JSON。",
     );
+    // 模型为了守字数上限，会把最后一句截在半截（实测「裴九娘指尖在袖口里攥紧：」）。
+    // 候选是要直接插进正文的，半句话比少一句更糟：退回到最后一个完整句子。
+    const out = parsed as { variants: Array<{ direction: string; text: string }> };
+    for (const v of out.variants) v.text = trimToSentence(v.text);
 
     await aiTaskService.markSucceeded(taskId, {
       output: parsed as object,
@@ -1153,3 +1157,18 @@ async function processInspireTask(task: {
   const { processEditorInspire } = await import("./editor-inspire");
   await processEditorInspire(task);
 }
+
+/**
+ * 截掉末尾不完整的半句。句末符号：。！？…（含紧随的收引号）。
+ * 找不到任何完整句子时原样返回（宁可半句也不要空）。
+ */
+export function trimToSentence(text: string): string {
+  const t = text.trim();
+  if (/[。！？…」』”’）)]$/.test(t)) return t;
+  const re = /[。！？…]+[」』”’]?/g;
+  let last = -1;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(t))) last = m.index + m[0].length;
+  return last > t.length * 0.5 ? t.slice(0, last) : t;
+}
+

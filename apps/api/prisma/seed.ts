@@ -120,6 +120,11 @@ async function main() {
         })
       ).id;
     }
+    // 旧版本把演示作品标成了玄幻；作者没改过（仍是旧值）才纠正
+    await prisma.work.updateMany({
+      where: { id: workId, genre: "xuanhuan" },
+      data: { genre: "mystery", tags: ["古风悬疑", "群像", "成长"] },
+    });
     console.log(`[seed] reuse work: ${workId}`);
   } else {
     const work = await prisma.work.create({
@@ -127,12 +132,14 @@ async function main() {
         id: `w_${ulid()}`,
         userId: LOCAL_USER_ID,
         title: DEMO_TITLE,
-        genre: "xuanhuan",
+        // 正文是古风悬疑（落星 / 火案 / 门籍），不是修炼升级的玄幻；
+        // 全文体检按题材判断节奏，标错题材会让慢热章节被当成「节奏低谷」
+        genre: "mystery",
         style: "literary",
         targetWords: 200_000,
         coverColor: COVER_COLOR,
         coverIcon: COVER_ICON,
-        tags: ["东方玄幻", "群像", "成长"],
+        tags: ["古风悬疑", "群像", "成长"],
         coreDesire: "找出母亲死亡的真相",
         coreObstacle: "王府势力 + 自身身世带来的禁忌",
         coreFlaw: "对沈澜的盲目信任",

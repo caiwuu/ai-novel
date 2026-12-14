@@ -67,6 +67,23 @@ import type {
   PacingCheckOutput,
 } from "@ai-novel/shared";
 
+/**
+ * 同一阶段内的叶子任务互不依赖（各写各的章 / 角色 / 规则），并发跑。
+ * 之前逐个串行：14 章作品一次全文体检 ~29 次调用、203 秒。
+ * 4 路与 WORKER_CONCURRENCY 默认值一致，对网关限流友好。
+ */
+const LEAF_CONCURRENCY = 4;
+async function runPool<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      await fn(item);
+    }
+  });
+  await Promise.all(workers);
+}
+
 const CHAR_CAP = 8;
 const RULE_CAP = 6;
 /**
@@ -131,7 +148,7 @@ export async function runAnalyzeFull(args: {
         c.digestHash != null &&
         c.digestHash !== c.contentHash),
   );
-  for (const c of missingDigest) {
+  await runPool(missingDigest, LEAF_CONCURRENCY, async (c) => {
     try {
       await runChildLLM(parentTaskId, userId, "chapter_digest", { chapterId: c.id }, async () => {
         const ctx = await loadChapterContext(c.id, { withRelations: true });
@@ -157,7 +174,7 @@ export async function runAnalyzeFull(args: {
       // 单章 digest 失败不阻塞，但记录
       console.warn(`[orch] chapter_digest failed for ${c.id}:`, (e as Error).message);
     }
-  }
+  });
 
   // 重新拉 digest（可能刚写入）
   const chaptersFresh = await prisma.chapter.findMany({
@@ -181,7 +198,7 @@ export async function runAnalyzeFull(args: {
     const needCheck = chaptersFresh.filter(
       (c) => !c.analyzedHash || c.analyzedHash !== c.contentHash,
     );
-    for (const c of needCheck) {
+    await runPool(needCheck, LEAF_CONCURRENCY, async (c) => {
       try {
         await runChildLLM(parentTaskId, userId, "chapter_check", { chapterId: c.id }, async () => {
           const ctx = await loadChapterCheckCtx(c.id);
@@ -208,7 +225,7 @@ export async function runAnalyzeFull(args: {
       } catch (e) {
         console.warn(`[orch] chapter_check failed for ${c.id}:`, (e as Error).message);
       }
-    }
+    });
   }
 
   await aiTaskService.setProgress(parentTaskId, 40);
@@ -236,7 +253,7 @@ export async function runAnalyzeFull(args: {
     )
     .slice(0, CHAR_CAP)
     .map((c) => ({ id: c.id }));
-  for (const ch of charsTop) {
+  await runPool(charsTop, LEAF_CONCURRENCY, async (ch) => {
     try {
       await runChildLLM(
         parentTaskId,
@@ -271,7 +288,7 @@ export async function runAnalyzeFull(args: {
     } catch (e) {
       console.warn(`[orch] consistency_character ${ch.id} failed:`, (e as Error).message);
     }
-  }
+  });
 
   await aiTaskService.setProgress(parentTaskId, 60);
 
@@ -282,7 +299,7 @@ export async function runAnalyzeFull(args: {
     take: RULE_CAP,
     select: { id: true },
   });
-  for (const r of rulesTop) {
+  await runPool(rulesTop, LEAF_CONCURRENCY, async (r) => {
     try {
       await runChildLLM(
         parentTaskId,
@@ -312,7 +329,7 @@ export async function runAnalyzeFull(args: {
     } catch (e) {
       console.warn(`[orch] consistency_world_rule ${r.id} failed:`, (e as Error).message);
     }
-  }
+  });
 
   // ---- 6) consistency_foreshadow（无 LLM）----
   const forLost = await runChildNoLLM(

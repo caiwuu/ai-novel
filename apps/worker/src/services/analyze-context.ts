@@ -1,3 +1,4 @@
+import { genreLabel, styleLabel } from "@ai-novel/shared";
 /**
  * §18.4 体检任务的 ctx loader。每个体检 type 一个函数。
  */
@@ -57,6 +58,8 @@ export async function loadChapterCheckCtx(chapterId: string): Promise<ChapterChe
   const work = chapter.work;
   return {
     workTitle: work.title,
+    workGenre: genreLabel(work.genre),
+    workStyle: styleLabel(work.style),
     workCore: {
       desire: work.coreDesire,
       obstacle: work.coreObstacle,

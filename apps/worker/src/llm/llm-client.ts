@@ -1,3 +1,4 @@
+import { llmThinkingField, parseLlmExtraHeaders } from "@ai-novel/shared";
 import OpenAI from "openai";
 import { env } from "../env";
 
@@ -47,8 +48,12 @@ export class OpenAICompatibleClient {
       baseURL,
       apiKey: apiKey || "missing",
       timeout: env.LLM_TIMEOUT_MS,
+      defaultHeaders: parseLlmExtraHeaders(env.LLM_EXTRA_HEADERS, `ses_ainovel_worker_${process.pid}`),
     });
+    this.thinking = llmThinkingField(env.LLM_THINKING);
   }
+
+  private thinking: ReturnType<typeof llmThinkingField>;
 
   async chat(req: LLMChatRequest): Promise<LLMChatResult> {
     const res = await this.client.chat.completions.create(
@@ -59,6 +64,7 @@ export class OpenAICompatibleClient {
         max_tokens: req.maxTokens,
         ...this.samplingFields(req),
         response_format: this.toOpenAIResponseFormat(req.responseFormat),
+        ...(this.thinking as object),
         stream: false,
       },
       { signal: req.signal },
@@ -91,6 +97,7 @@ export class OpenAICompatibleClient {
         max_tokens: req.maxTokens,
         ...this.samplingFields(req),
         // 流式不带 response_format（多数 OpenAI 兼容 server 不支持联动）
+        ...(this.thinking as object),
         stream: true,
         stream_options: { include_usage: true },
       },

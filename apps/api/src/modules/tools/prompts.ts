@@ -132,8 +132,10 @@ interface OutlineContext {
   coreFlaw: string | null;
   coreConflict: string | null;
   coreCost: string | null;
-  /** 已存在的章节（可选，作为衔接前提） */
-  existingChapters: Array<{ number: number; title: string }>;
+  /** 已存在的章节（可选，作为衔接前提）。summary 有则带上：只给标题时模型只能凭内核猜剧情 */
+  existingChapters: Array<{ number: number; title: string; summary?: string | null }>;
+  /** 已有角色：不给的话模型只会写「主角」，也可能另造一个与现有角色同职位的人 */
+  characters?: Array<{ name: string; roleType: string; intro: string | null }>;
 }
 
 const outlineGenSchema = z.object({
@@ -211,9 +213,16 @@ export function buildOutlineGen(
     ctx.existingChapters.length > 0
       ? `\n现有章节（请从第 ${ctx.existingChapters.length + 1} 章开始续写）：\n${ctx.existingChapters
           .slice(-5)
-          .map((c) => `  ${c.number}. ${c.title}`)
+          .map((c) => `  ${c.number}. ${c.title}${c.summary ? `：${c.summary.slice(0, 120)}` : ""}`)
           .join("\n")}`
       : "";
+  const ROLE_ZH: Record<string, string> = { hero: "主角", heroine: "女主", villain: "反派", ally: "盟友", mystery: "神秘角色", other: "配角" };
+  const charNote = ctx.characters?.length
+    ? `\n已有角色（大纲里用名字称呼，不要写「主角」；新增角色不要与他们重名或同职位）：\n${ctx.characters
+        .slice(0, 12)
+        .map((c) => `  - ${c.name}（${ROLE_ZH[c.roleType] ?? c.roleType}）${c.intro ? "：" + c.intro.slice(0, 50) : ""}`)
+        .join("\n")}`
+    : "";
 
   const system = `你是中文网文资深策划，擅长把作品的"故事内核"展开成可执行的 N 卷 M 章大纲。
 
@@ -264,7 +273,7 @@ export function buildOutlineGen(
     ctx.coreCost ? `失败代价：${ctx.coreCost}` : null,
   ].filter(Boolean) as string[];
 
-  const user = `${fields.join("\n")}${existingNote}
+  const user = `${fields.join("\n")}${charNote}${existingNote}
 
 ${input.hint ? `用户附加指引：${input.hint}\n` : ""}
 请生成 ${volCount} 卷，每卷 ${chPerVol} 章（共 ${totalCh} 章）的大纲。`;
@@ -348,7 +357,7 @@ export function buildWorldBatch(input: ToolWorldBatchInput): BuiltPrompt {
 要求：
 1. 每条规则的 title 要像书里的行话（"血誓不离 / 三大剧门 / 镌名秘术"），
    不要写成说明书条目（"魔法系统""等级设定"）。
-2. summary：一句话讲明白这条规则在故事里造成什么麻烦，且这句话要能被角色在对话里说出口。
+2. summary：一句话讲明白这条规则在故事里造成什么麻烦。用陈述句写给作者看（它会显示在设定卡片上、也会作为 AI 上下文），不要写成角色台词，不要加引号。
 3. desc：100-200 字，必须齐三件事——
    约束（它禁止或强制什么）+ 代价（违反或使用它要付出什么具体且不可逆的东西）
    + 缺口（什么条件下能绕过；缺口是剧情入口，没有缺口的规则是死规则）。

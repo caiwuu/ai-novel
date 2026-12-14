@@ -1,3 +1,4 @@
+import { genreLabel, styleLabel } from "@ai-novel/shared";
 import { getPrisma } from "../db";
 import { detectWorkQuoteStyle } from "./quote-style";
 import type { WriteContextDTO } from "@ai-novel/shared";
@@ -381,8 +382,8 @@ export async function loadWriteContext(
       cost: work.coreCost,
     },
     workMeta: {
-      genre: work.genre,
-      style: work.style,
+      genre: genreLabel(work.genre),
+      style: styleLabel(work.style),
       tags: work.tags ?? [],
     },
     prevSummaries: capPrevSummaries(

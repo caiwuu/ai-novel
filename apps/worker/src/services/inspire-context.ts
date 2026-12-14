@@ -1,8 +1,10 @@
+import { genreLabel, styleLabel } from "@ai-novel/shared";
 /**
  * §19.5 inspire 上下文：比 rewrite 轻很多，主要给 LLM"作品定位 + 当前章节阶段 + 已有角色"。
  * 不需要选区。
  */
 import { getPrisma } from "../db";
+import { detectWorkQuoteStyle } from "./quote-style";
 
 export interface InspireContext {
   workTitle: string;
@@ -23,8 +25,14 @@ export interface InspireContext {
     /** 章节已写的 plainText 末尾 300 字（用于"现在卡住了"等场景） */
     tailExcerpt: string;
   };
-  /** 已存在的主要角色（避免 inspire_supporting 撞名；desire 让候选能挂到既有动机上） */
-  characters: Array<{ name: string; roleType: string; desire: string | null }>;
+  /**
+   * 已存在的主要角色（避免撞名；desire 让候选能挂到既有动机上）。
+   * intro 必须带：只给名字时真实模型会把男角色写成"她"、把新反派写成与现有角色同一个职位
+   * （实测生成「王府长史陆秉烛」，而裴九娘就是王府长史）。
+   */
+  characters: Array<{ name: string; roleType: string; desire: string | null; intro: string | null }>;
+  /** 全书引号风格（「」或“”），灵感候选里的对话要跟着它，否则插入正文就混排 */
+  quoteStyle?: "corner" | "curly";
   /**
    * 世界规则与未回收伏笔。
    * inspire_* 的提示词要求候选「从已有设定里找依据」，不给这两样模型只能现编
@@ -56,7 +64,7 @@ export async function loadInspireContext(
   const [chars, total, rules, fores, rels] = await Promise.all([
     prisma.character.findMany({
       where: { workId: chapter.workId },
-      select: { name: true, roleType: true, desire: true },
+      select: { name: true, roleType: true, desire: true, intro: true },
       take: 20,
     }),
     prisma.chapter.count({
@@ -87,11 +95,14 @@ export async function loadInspireContext(
   const plain = chapter.plainText ?? "";
   const tailExcerpt = plain.slice(Math.max(0, plain.length - 300));
 
+  const quoteStyle = await detectWorkQuoteStyle(prisma, chapter.workId);
+
   return {
+    quoteStyle: quoteStyle ?? undefined,
     workTitle: chapter.work.title,
     workMeta: {
-      genre: chapter.work.genre,
-      style: chapter.work.style,
+      genre: genreLabel(chapter.work.genre),
+      style: styleLabel(chapter.work.style),
       tags: chapter.work.tags ?? [],
     },
     workCore: {

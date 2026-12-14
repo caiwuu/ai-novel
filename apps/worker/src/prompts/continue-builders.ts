@@ -484,7 +484,8 @@ export const continueVariantsBuilder: PromptBuilder<ContinuePromptContext> = {
 
 - 判断"是不是真分岔"的办法：如果三段接下来的剧情能合并成同一件事，就是失败。
 - direction 用 ≤10 字概括走向（如"父亲摊牌"），不要写成"选项一"。
-- text 是可直接插入正文的续写段落，120-200 字，与前文人称 / 时态 / 视角完全一致。
+- text 是可直接插入正文的续写段落，150-250 字，与前文人称 / 时态 / 视角完全一致。
+- text 必须以完整的句子收尾（句号、问号、叹号或收引号），不要停在冒号、逗号或半句话上。
 - text 必须接着上文最后一刻往下写，不要复述上文。
 
 ${proseGuard(ctx.context.quoteStyle ?? "curly")}
