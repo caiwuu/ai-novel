@@ -68,6 +68,9 @@ export function Select<V extends string = string>({
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
+  // 弹层朝上还是朝下：放在卡片 / 窗口底部的下拉框（如人物关系图的「角色 A / B」）
+  // 一律朝下展开会被裁掉，用户看到的就是「点了没反应、选不到」
+  const [dropUp, setDropUp] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -85,12 +88,31 @@ export function Select<V extends string = string>({
     };
   }, [open]);
 
-  // 弹出时把弹层宽度对齐到 trigger
+  // 弹出时把弹层宽度对齐到 trigger，并决定朝上还是朝下
   useEffect(() => {
     if (!open) return;
-    const w = triggerRef.current?.offsetWidth ?? 0;
+    const el = triggerRef.current;
+    const w = el?.offsetWidth ?? 0;
     setMenuStyle({ minWidth: Math.max(menuMinWidth ?? w, 140) });
-  }, [open, menuMinWidth]);
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    // 可见区域的下 / 上边界：窗口，或最近一个会裁剪内容的祖先
+    let bottom = window.innerHeight;
+    let top = 0;
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const ov = getComputedStyle(p).overflowY;
+      if (ov === "hidden" || ov === "auto" || ov === "scroll" || ov === "clip") {
+        const r = p.getBoundingClientRect();
+        bottom = Math.min(bottom, r.bottom);
+        top = Math.max(top, r.top);
+        break;
+      }
+    }
+    const want = Math.min(menuMaxHeight, options.length * 32 + 8);
+    const below = bottom - rect.bottom;
+    const above = rect.top - top;
+    setDropUp(below < want && above > below);
+  }, [open, menuMinWidth, menuMaxHeight, options.length]);
 
   const current = options.find((o) => o.value === value);
   const triggerHeight = size === "sm" ? "h-7" : "h-8";
@@ -126,7 +148,7 @@ export function Select<V extends string = string>({
 
       {open && (
         <div
-          className="absolute left-0 top-full mt-1 z-50 bg-panel border border-border rounded-lg shadow-lg overflow-y-auto py-1"
+          className={`absolute left-0 ${dropUp ? "bottom-full mb-1" : "top-full mt-1"} z-50 bg-panel border border-border rounded-lg shadow-lg overflow-y-auto py-1`}
           style={{
             ...menuStyle,
             maxHeight: menuMaxHeight,

@@ -17,17 +17,29 @@ import {
 import { formatApiError } from "@/lib/format-error";
 import { ROLE_DECOR } from "@/lib/format";
 import { Select } from "@/components/ui/select";
+import { isComposingEnter } from "@/lib/ime";
 
-const REL_COLOR: Record<string, string> = {
-  敌对: "#ef4444",
-  爱: "#ec4899",
-  盟友: "#22c55e",
-  利用: "#f59e0b",
-  思念: "#8b5cf6",
-  被追: "#f97316",
-};
-const REL_SUGGESTIONS = ["敌对", "爱", "盟友", "利用", "思念", "被追"];
+/**
+ * 关系类型是自由文本（1-20 字），这里只是按关键词归到几种颜色。
+ * 之前只认 6 个写死的词，作者自己填「师徒」「杀父之仇」一律是灰色「其它」，
+ * 加上输入框弹出的建议列表，看起来就像只能选这 6 个。
+ */
+const REL_KINDS: Array<{ label: string; color: string; re: RegExp }> = [
+  { label: "敌对 / 仇", color: "#ef4444", re: /敌|仇|恨|对立|追杀|被追|宿敌|对手/ },
+  { label: "爱慕", color: "#ec4899", re: /爱|恋|情|夫|妻|婚|倾心|心上/ },
+  { label: "亲人", color: "#0ea5e9", re: /父|母|兄|弟|姐|妹|儿|女|亲|养|祖|叔|姑|舅/ },
+  { label: "师徒 / 恩", color: "#8b5cf6", re: /师|徒|恩|救|思念|牵挂/ },
+  { label: "盟友", color: "#22c55e", re: /盟|友|伙|伴|同门|搭档|知己|主仆|部下|下属/ },
+  { label: "利用 / 交易", color: "#f59e0b", re: /利用|交易|把柄|要挟|收买|棋子|债|欠/ },
+];
 const DEFAULT_EDGE = "#94a3b8";
+function relColor(type: string): string {
+  return REL_KINDS.find((k) => k.re.test(type))?.color ?? DEFAULT_EDGE;
+}
+const REL_SUGGESTIONS = [
+  "敌对", "宿仇", "爱慕", "暗恋", "夫妻", "父女", "兄弟", "师徒",
+  "同门", "盟友", "知己", "主仆", "利用", "要挟", "救命之恩", "欠债",
+];
 
 const ROLE_NODE_COLOR: Record<string, string> = {
   hero: "#6c5ce7",
@@ -232,7 +244,7 @@ export function RelationGraph({ workId, characters }: Props) {
         // 二次贝塞尔 t=0.5 处
         lx: (a.x + 2 * ctrl.x + b.x) / 4,
         ly: (a.y + 2 * ctrl.y + b.y) / 4,
-        color: REL_COLOR[r.type] ?? DEFAULT_EDGE,
+        color: relColor(r.type),
       };
     });
   }, [relations, layout]);
@@ -533,13 +545,13 @@ export function RelationGraph({ workId, characters }: Props) {
 
       {/* 图例 */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-text-mute">
-        {REL_SUGGESTIONS.map((t) => (
-          <span key={t} className="flex items-center gap-1">
+        {REL_KINDS.map((k) => (
+          <span key={k.label} className="flex items-center gap-1">
             <span
               className="w-3 h-0.5 rounded-full"
-              style={{ background: REL_COLOR[t] }}
+              style={{ background: k.color }}
             />
-            {t}
+            {k.label}
           </span>
         ))}
         <span className="flex items-center gap-1">
@@ -547,7 +559,7 @@ export function RelationGraph({ workId, characters }: Props) {
             className="w-3 h-0.5 rounded-full"
             style={{ background: DEFAULT_EDGE }}
           />
-          其它（自定义类型）
+          其它
         </span>
         <span className="flex items-center gap-1">
           <span className="w-3 border-t border-dashed border-text-mute" />
@@ -582,13 +594,16 @@ export function RelationGraph({ workId, characters }: Props) {
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
+              // 中文输入法回车是上屏，不是提交
+              if (isComposingEnter(e)) return;
               void addRelation();
             }
           }}
-          placeholder="关系（如 敌对）"
+          placeholder="关系，可自填（如 师徒）"
+          title="关系类型可以自己写，最多 20 字；下拉里只是常用建议"
           maxLength={TYPE_MAX}
           list="rel-suggestions"
-          className="w-[128px] h-8 px-2 rounded-md border border-border bg-panel text-[12px] outline-none focus:border-brand"
+          className="w-[160px] h-8 px-2 rounded-md border border-border bg-panel text-[12px] outline-none focus:border-brand"
         />
         <datalist id="rel-suggestions">
           {REL_SUGGESTIONS.map((t) => (
@@ -628,7 +643,7 @@ export function RelationGraph({ workId, characters }: Props) {
               >
                 <span
                   className="w-2 h-2 rounded-full shrink-0"
-                  style={{ background: REL_COLOR[r.type] ?? DEFAULT_EDGE }}
+                  style={{ background: relColor(r.type) }}
                 />
                 <span className="text-text-soft">
                   {r.fromName} <span className="text-text-mute">—{r.type}→</span>{" "}
@@ -797,7 +812,7 @@ function RelationListView({
                 }`}
                 style={{
                   borderLeftWidth: 3,
-                  borderLeftColor: REL_COLOR[rel.type] ?? DEFAULT_EDGE,
+                  borderLeftColor: relColor(rel.type),
                 }}
               >
                 {outgoing ? `—${rel.type}→ ` : `←${rel.type}— `}

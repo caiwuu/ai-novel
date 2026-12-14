@@ -538,9 +538,9 @@ function CoreField({
 }) {
   return (
     <div
-      className={`rounded-lg border p-3 transition-colors ${
-        accent ? "border-brand bg-brand-soft/30" : "border-border bg-bg/40 focus-within:border-brand"
-      }`}
+      // 强调用角标表达，不用紫框：紫框和「正在输入」的焦点样式一模一样，
+      // 核心冲突这一格看起来永远处于选中状态
+      className="rounded-lg border p-3 transition-colors border-border bg-bg/40 focus-within:border-brand"
     >
       <div className="text-[11.5px] text-text-mute mb-1.5 flex items-center gap-1.5">
         <IconBookmark
@@ -549,6 +549,11 @@ function CoreField({
           className={accent ? "text-brand" : "text-text-mute"}
         />
         {label}
+        {accent && (
+          <span className="px-1.5 py-px rounded bg-brand-soft text-brand text-[10px] leading-4">
+            全书主轴
+          </span>
+        )}
         {/* 撞上限时输入会被静默吞掉，得让用户看见自己写到哪了 */}
         <span
           className={`ml-auto text-[10.5px] ${
