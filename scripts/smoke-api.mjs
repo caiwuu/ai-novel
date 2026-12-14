@@ -160,6 +160,7 @@ const LONG = "苏离站在荒寺门口，夜风吹动残破的经幡。燕未央
   if (rep.json?.id) await call("GET", `/works/${workId}/reports/${rep.json.id}`);
   const iss = await call("GET", `/works/${workId}/issues?resolved=false`);
   const issItems = iss.json?.items ?? iss.json ?? [];
+  check(issItems.length > 0, "analyze produced issues (mock should yield at least one)");
   if (issItems[0]) await call("PATCH", `/issues/${issItems[0].id}`, { resolved: true });
 
   // --- tools (sync)
