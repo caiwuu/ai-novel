@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 /**
  * Seed: local 用户 + 演示作品《星陨之时》（章节 / 角色 / 世界设定 / 伏笔）+ 今日创作数据
  *
@@ -160,6 +161,7 @@ async function main() {
   //    （draft 章保持无正文，与 status 语义一致）
   let upserted = 0;
   let backfilled = 0;
+  let hashRepaired = 0;
   for (const ch of DEMO_CHAPTERS) {
     const withProse = ch.status !== "draft";
     const prose = withProse ? buildChapterProse(ch) : null;
@@ -188,6 +190,7 @@ async function main() {
             plainText: null,
             wordCount: 0,
             summaryHash: null,
+            digest: null,
             digestHash: null,
             contentHash: null,
             analyzedHash: null,
@@ -208,14 +211,31 @@ async function main() {
             contentJson: prose.doc as never,
             plainText: prose.plain,
             wordCount: prose.words,
-            // 正文换了，派生信息全部作废，让它重新生成而不是显示上一版的
-            summaryHash: null,
+            // 正文换了，派生信息全部作废，让它重新生成而不是显示上一版的。
+            // digest 本身也要清：只清 digestHash 而留着旧 digest，全书体检会读着旧稿的摘要报问题
+            // （实测 13 章都在描述已经不存在的「火塘 / 银羽毛」情节）。
+            // summary 是和正文一起写进来的，二者对应，所以 summaryHash 直接记成新正文的 hash。
+            contentHash: hashPlain(prose.plain),
+            summaryHash: ch.summary ? hashPlain(prose.plain) : null,
+            digest: null,
             digestHash: null,
-            contentHash: null,
             analyzedHash: null,
           },
         });
         backfilled += 1;
+      } else if (withProse && existed.plainText && existed.contentHash == null) {
+        // 修复：正文已是新版、但从没记过 hash 的章（旧版 seed 写入的）。
+        // 补 contentHash；摘要仍是 seed 原文就认它是新的；digest 没有对应记录，作废重算。
+        const h = hashPlain(existed.plainText);
+        await prisma.chapter.update({
+          where: { id: existed.id },
+          data: {
+            contentHash: h,
+            ...(existed.summary && existed.summary === ch.summary ? { summaryHash: h } : {}),
+            ...(existed.digestHash == null ? { digest: null, analyzedHash: null } : {}),
+          },
+        });
+        hashRepaired += 1;
       }
       continue;
     }
@@ -234,12 +254,14 @@ async function main() {
         summary: ch.summary,
         contentJson: (prose?.doc ?? undefined) as never,
         plainText: prose?.plain ?? null,
+        contentHash: prose ? hashPlain(prose.plain) : null,
+        summaryHash: prose && ch.summary ? hashPlain(prose.plain) : null,
       },
     });
     upserted += 1;
   }
   console.log(
-    `[seed] chapters new: ${upserted} / refreshed prose: ${backfilled} / total: ${DEMO_CHAPTERS.length}`,
+    `[seed] chapters new: ${upserted} / refreshed prose: ${backfilled} / hash repaired: ${hashRepaired} / total: ${DEMO_CHAPTERS.length}`,
   );
 
   // 3.2) 清掉上一版演示数据留下的多余章节。
@@ -487,3 +509,9 @@ main()
   .finally(async () => {
     await prisma.$disconnect();
   });
+
+/** 与 api chapters.service.hashPlainText 同算法（sha256 前 16 位） */
+function hashPlain(plain: string): string {
+  return createHash("sha256").update(plain).digest("hex").slice(0, 16);
+}
+

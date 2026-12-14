@@ -944,3 +944,26 @@ LLM 生成的章节派生信息盘点（本次统一梳理）：summary（标题
 - 找回密码在 single 模式不适用（单机无密码）；真实 SMTP 发信未实测（本轮用 MAIL_LOG_ONLY 验证）
 - 真实 LLM 下的弧线追踪输出质量未评估（本轮全部用 mock）
 
+## 真实模型评估与质量修复（2026-12-14，OpenCode Go / deepseek-v4.1-flash）
+
+接入：与 Riot 的「OpenCode Go」服务方同配置——`LLM_BASE_URL=https://opencode.ai/inference/go/v1`、
+`LLM_DEFAULT_MODEL=deepseek-v4.1-flash`、`LLM_EXTRA_HEADERS={"x-opencode-session":"{{session_id}}",...}`、`LLM_THINKING=off`。
+两个客户端（worker `llm-client.ts` / api `tools/llm-client.ts`）共用 `@ai-novel/shared` 的 `parseLlmExtraHeaders / llmThinkingField`。
+
+**两个接入坑**：①DeepSeek V4 是推理模型，思考 token 计入 max_tokens，短续写 200 token 预算会被吃光 → `LLM_THINKING=off`（同时快 4-6 倍）；
+②api 进程里 `${session_id}` 被 Prisma Client 的 dotenv-expand 展开成空串 → 占位符改 `{{session_id}}`，空值头直接报错。
+
+全量 43 个任务真实跑通。**效果好**：续写（贴人物、用伏笔细节、「」不乱、短/中/长分得开）、章节摘要/digest/伏笔提取/单章体检、创建引导、大纲续写。
+
+**发现并修复**：
+- **改写越界写进后文**（会造成正文重复）：`editor-rewrite-polish.ts createOverrunGuard`——流上检测后文开头 10 字，命中即截断并掐流；末尾扣住 9 字和尾随空白，保证推到编辑器的与最终文本一致
+- **全文体检读的是旧稿 digest**（根因）：seed 换正文时只清 digestHash 不清 digest、且从不写 contentHash，过期判断永远不成立。编排器现在先补 contentHash、`digestHash !== contentHash`（含 null）即重算；<50 字的章跳过并收掉旧问题；seed 改为写 hash、清旧 digest，并对存量做一次修复
+- **体检噪音**（53 条→34 条→页面 19 行）：按题材判断节奏（慢热悬疑不按爽文密度量）；"特质没出现"不算 OOC；`dropNonFindings` 丢「无从判断」「缺陷未被触发」；「目标未设」正则补全；/analyze 同类章节问题 ≥3 章合并成一行、展开看各章具体说法
+- **体检耗时**：叶子任务 4 路并发（`runPool`），只重查变更章时 203s → 51s
+- **灵感**：上下文带角色简介/定位（不再把沈澜写成「她」、不再造第二个王府长史）；引号跟全书风格
+- **多版本续写**半句结尾：提示词 + `trimToSentence`
+- **改写长度**：增强冲突 / 加爽点放到 1.0-1.6x，自由改写 0.8-2.0x 且「内心独白」必须写出想法；加爽点禁止提前透支后文剧情（实测曾凭空打开匣子）；改写 / 润色禁止编造数字事实
+- 题材 / 风格代码（xuanhuan/literary）在所有 prompt 里换成中文标签（`shared/genre-labels.ts`）；大纲工具带角色与近 5 章摘要；设定生成器 summary 改为陈述句；演示作品题材改为悬疑
+
+**仍可改进**：加爽点 / 揭晓类"冲击力被冲淡"仍是体检里数量最多的一类（已合并展示，属于对慢热文风的风格性意见）；inspire_villain 偶尔仍与现有角色职能部分重叠。
+

@@ -245,7 +245,9 @@ export function createOverrunGuard(after: string) {
           return out;
         }
       }
-      const safeEnd = Math.max(emitted, acc.length - hold);
+      // 末尾的空白也扣住：如果接下来就是越界的后文，这些换行不该先进编辑器
+      const trimmedLen = acc.replace(/\s+$/, "").length;
+      const safeEnd = Math.max(emitted, Math.min(acc.length - hold, trimmedLen));
       const out = acc.slice(emitted, safeEnd);
       emitted = safeEnd;
       return out;

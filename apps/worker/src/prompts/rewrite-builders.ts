@@ -60,7 +60,8 @@ const COMMON_RULES_HEAD = `
 【硬性约束】
 1. 改写的是"待改写文本"这一段，前文与后文只作参考，一个字都不要动、也不要重复输出。
 2. 保留原文的全部事实：谁在场、谁做了什么、结果如何、说了哪些关键信息，一条都不能丢或改。
-3. 不要引入新角色、新规则、新地点、新道具。
+3. 不要引入新角色、新规则、新地点、新道具；也不要新增具体的数字事实（年龄、年份、人数、距今几年），
+   前文、角色卡里没给出的数字一个都不要写——模型编的数字最容易和设定打架（实测把 23 岁的角色写成「那年我五岁」）。
 4. 不要破坏角色的动机 / 缺陷 / 弧线（见角色卡）。
 5. 保持原 POV / 时态 / 人称不变。
 6. 首句要接得住前文最后一句，尾句要能自然滑向后文第一句。
@@ -78,9 +79,13 @@ function commonRules(ctx: RewriteContext): string {
  * 走 lengthWindow 而不是写死地板，避免短选区被硬拉成 50-100 字（旧实现的问题：
  * 40 字的选区会被要求写到 100 字，等长改写变成了扩写）。
  */
-function lenHint(orig: number, hint: string | null): string {
-  const { min, max } = lengthWindow(orig, 0.85, 1.15);
-  const base = `输出长度约 ${min}-${max} 字（原文 ${orig} 字，等长改写）。`;
+function lenHint(
+  orig: number,
+  hint: string | null,
+  ratio: { lo: number; hi: number; note: string } = { lo: 0.85, hi: 1.15, note: "等长改写" },
+): string {
+  const { min, max } = lengthWindow(orig, ratio.lo, ratio.hi);
+  const base = `输出长度约 ${min}-${max} 字（原文 ${orig} 字，${ratio.note}）。`;
   return hint ? `${base}\n用户附加要求（优先级最高）：${hint.trim()}` : base;
 }
 
@@ -109,7 +114,7 @@ export const enhanceConflictBuilder: RewriteBuilder = {
 
 ${selectionBlock(ctx)}
 
-${lenHint(orig, hint)}
+${lenHint(orig, hint, { lo: 1.0, hi: 1.6, note: "可以补一两句动作或台词把对抗落实，但不要扩成新场景" })}
 仅输出替换后的文本，不要任何前缀。`;
     return { system, user, responseFormatKind: "text", temperature: 0.6, maxTokens: 1200 };
   },
@@ -133,12 +138,15 @@ export const addExcitementBuilder: RewriteBuilder = {
 
 ⚠ 禁止：主角无缘无故变强；用旁白直接夸主角（"他的气场镇住了全场"）；
 让配角说一堆惊叹台词充数；把爽点建立在把对手写蠢上。
+⚠ 禁止提前透支剧情：不能让后文还没发生的事（打开匣子、揭穿身份、真相大白）在这一段里先发生，
+也不能新增道具或秘密。改写完，"后文"的第一句必须仍然接得上——如果后文里人物还在争论要不要打开，这里就不能已经打开。
+这一段的爽点只能用本段已有的东西做：一句更狠的话、一个让对方失措的动作、一处对方被迫让步。
 爽点与主角缺陷形成拉扯（赢了但代价刺痛他）为佳。${commonRules(ctx)}`;
     const user = `${commonHeader(ctx)}
 
 ${selectionBlock(ctx)}
 
-${lenHint(orig, hint)}
+${lenHint(orig, hint, { lo: 1.0, hi: 1.6, note: "可以补一两句把兑现时刻写实，但不要扩成新场景" })}
 仅输出替换后的文本。`;
     return { system, user, responseFormatKind: "text", temperature: 0.7, maxTokens: 1200 };
   },
@@ -263,7 +271,9 @@ export const bubbleRewriteBuilder: RewriteBuilder = {
 - 用户指令是**唯一目标**：指令没提到的方面（句式、用词、节奏、细节）一律保持原样，不要顺手"优化"。
 - 保留剧情走向不变，除非指令明确要求改剧情。
 - 指令与上面的角色卡 / 世界规则冲突时，以用户指令为准，但不要额外破坏其它设定。
-- 指令含糊时（如"写得好一点"），按最小改动原则理解：优先修语病和重复，不要重写整段。${commonRules(ctx)}`;
+- 指令含糊时（如"写得好一点"），按最小改动原则理解：优先修语病和重复，不要重写整段。
+- 指令要求"内心独白 / 心理"时，必须写出人物此刻**在想什么**（判断、怀疑、回忆、对自己说的话），
+  只把"她"换成"我"不算完成指令。${commonRules(ctx)}`;
     const user = `${commonHeader(ctx)}
 
 ${selectionBlock(ctx)}
@@ -271,7 +281,7 @@ ${selectionBlock(ctx)}
 【用户改写指令】
 ${hint.trim()}
 
-${lenHint(orig, null)}
+${lenHint(orig, null, { lo: 0.8, hi: 2.0, note: "指令要求增加内容（如内心独白、细节）时，长度服从指令" })}
 仅输出替换后的文本。`;
     return { system, user, responseFormatKind: "text", temperature: 0.6, maxTokens: 1300 };
   },

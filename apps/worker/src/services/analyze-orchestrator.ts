@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 /**
  * §18.6 父任务 analyze_full 编排：
  *   1. 拉全书章节
@@ -73,6 +74,13 @@ import type {
  * 4 路与 WORKER_CONCURRENCY 默认值一致，对网关限流友好。
  */
 const LEAF_CONCURRENCY = 4;
+/** 少于这么多字的章不做 digest / 单章体检（空章、刚建的草稿） */
+const MIN_CHECK_CHARS = 50;
+
+/** 与 api 端 chapters.service.hashPlainText 同算法：sha256 前 16 位 */
+function hashPlainText(plain: string): string {
+  return createHash("sha256").update(plain).digest("hex").slice(0, 16);
+}
 async function runPool<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
   let next = 0;
   const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
@@ -125,8 +133,37 @@ export async function runAnalyzeFull(args: {
       digestHash: true,
       contentHash: true,
       analyzedHash: true,
+      plainText: true,
     },
   });
+
+  // ---- 1.5) 补 contentHash ----
+  // 不经编辑器保存的正文（seed 灌入、早期数据）没有 contentHash。下面的 digest 过期判断
+  // 依赖它，缺了就永远判不出过期：实测演示作品重写正文后，13 章 digest 仍是旧稿内容，
+  // 全书体检对着一本不存在的书报了几十条问题。这里按与 api 相同的算法补上。
+  for (const c of chapters) {
+    if (c.contentHash == null && c.plainText) {
+      c.contentHash = hashPlainText(c.plainText);
+      await prisma.chapter.update({ where: { id: c.id }, data: { contentHash: c.contentHash } });
+    }
+  }
+
+  // 空章 / 草稿（< 50 字）没有可体检的内容：跳过，并收掉它们身上的旧问题
+  // （否则 0 字的第 14 章会因为「本章目标没兑现」挂一条高优先级问题）
+  const tooShort = chapters.filter((c) => (c.plainText ?? "").trim().length < MIN_CHECK_CHARS);
+  if (tooShort.length) {
+    await prisma.consistencyIssue.updateMany({
+      where: { workId, scope: "chapter", scopeId: { in: tooShort.map((c) => c.id) }, resolvedAt: null },
+      data: { resolvedAt: new Date(), resolvedBy: "ai_rerun" },
+    });
+    // 内容清空过的章，旧 digest 描述的是已不存在的正文，留着会被右栏 / 搜索读到
+    await prisma.chapter.updateMany({
+      where: { id: { in: tooShort.map((c) => c.id) }, digest: { not: null } },
+      data: { digest: null, digestHash: null },
+    });
+  }
+  const checkable = new Set(chapters.filter((c) => !tooShort.includes(c)).map((c) => c.id));
+
   if (chapters.length === 0) {
     // 空书也允许，写个空 report
     if (!consistencyOnly) {
@@ -141,12 +178,9 @@ export async function runAnalyzeFull(args: {
   // ---- 2) 缺 digest 或 digest 过期(hash 不匹配)→ 同步补 ----
   // 之前只判 !c.digest,导致用户重写正文后旧 digest 永远残留 → chapter_check 拿到错误 digest
   // 误报。这里同时把 digestHash 与 contentHash 不一致的也归入。
+  // digestHash 为空也算过期：旧数据从没记录过 digest 对应哪一版正文
   const missingDigest = chapters.filter(
-    (c) =>
-      !c.digest ||
-      (c.contentHash != null &&
-        c.digestHash != null &&
-        c.digestHash !== c.contentHash),
+    (c) => checkable.has(c.id) && (!c.digest || c.digestHash !== c.contentHash),
   );
   await runPool(missingDigest, LEAF_CONCURRENCY, async (c) => {
     try {
@@ -196,7 +230,7 @@ export async function runAnalyzeFull(args: {
   // ---- 3) chapter_check 增量（仅 hash 变化的） ----
   if (!consistencyOnly) {
     const needCheck = chaptersFresh.filter(
-      (c) => !c.analyzedHash || c.analyzedHash !== c.contentHash,
+      (c) => checkable.has(c.id) && (!c.analyzedHash || c.analyzedHash !== c.contentHash),
     );
     await runPool(needCheck, LEAF_CONCURRENCY, async (c) => {
       try {
