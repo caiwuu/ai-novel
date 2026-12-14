@@ -79,7 +79,7 @@ const NO_BASIS_RE = /(无|没有)(实际)?(出场|行为)可判|无从判断|无
 /** 模型在 detail 里自己承认「其实符合设定」——这不是 ooc */
 const ADMITS_CONSISTENT_RE =
   /符合(其|他|她|角色)?的?(缺陷|设定|人设|性格)(表现|逻辑)?|与(其|他|她|角色)?的?(缺陷|设定|人设|性格)(并)?(不矛盾|一致|相符)/;
-const HEDGE_RE = /微妙|略显|略有|稍显|轻微|可以解释为|可解释为|也说得通/;
+const HEDGE_RE = /微妙|略显|略有|略偏|稍显|稍有|轻微|可以解释为|可解释为|也说得通/;
 /** 悬疑类章节停在悬而未决的疑问上是写法，不是「目标不清」 */
 const OPEN_ENDING_RE = /悬置|悬而未决|未形成.{0,4}闭环|未(给出|揭晓|揭开)(答案|谜底)|收束于.{0,6}疑问/;
 
@@ -105,7 +105,9 @@ function admitsConsistent(detail: string): boolean {
 }
 
 /** 「没写明是否…」是信息缺口，不是违规：规则没被违反，只是没交代 */
-const UNSTATED_RE = /(未|没有?)(明确|写明|交代|说明|提及)(是否|有没有)/;
+const UNSTATED_RE = /(未|没有?)(明确|写明|交代|说明|提及)(是否|有没有)|(未|没有?)(交代|说明|写)清楚/;
+/** 规则「本章没用上」不是违反规则 */
+const RULE_UNUSED_RE = /(未|没有?)被?(触发|提及|利用|呼应|用到|涉及)/;
 
 function dropNonFindings<T extends { category: string; title: string; detail?: string }>(
   issues: T[],
@@ -117,6 +119,7 @@ function dropNonFindings<T extends { category: string; title: string; detail?: s
     // ooc 自己都在打折扣（「微妙张力」「略有冲突」「可以解释为」）——作者看了也不知道改不改
     if (i.category === "ooc" && HEDGE_RE.test(`${i.title} ${i.detail ?? ""}`)) return false;
     if (i.category === "rule_break" && UNSTATED_RE.test(`${i.title} ${i.detail ?? ""}`)) return false;
+    if (i.category === "rule_break" && RULE_UNUSED_RE.test(i.title)) return false;
     return true;
   });
   // 冲击力类意见每次输出最多留一条（提示词也这么要求，这里兜底）
