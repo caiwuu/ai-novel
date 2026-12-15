@@ -34,6 +34,12 @@ import {
 import { RevisionsDialog } from "@/components/RevisionsDialog";
 import { formatApiError } from "@/lib/format-error";
 import { useUnsavedGuard } from "@/lib/hooks/useUnsavedGuard";
+import {
+  clearLocalDraft,
+  pendingLocalDraft,
+  saveLocalDraft,
+  type LocalDraft,
+} from "@/lib/local-draft";
 import { notifyUsageChanged } from "@/lib/hooks/useTodayStats";
 
 /**
@@ -89,6 +95,9 @@ export function WriteShell() {
   const [detailReloadTick, setDetailReloadTick] = useState(0);
   const [creatingChapter, setCreatingChapter] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  // 打开章节时发现比服务器新的本地草稿（上次没存上），等作者决定恢复还是丢弃
+  const [draftOffer, setDraftOffer] = useState<(LocalDraft & { chapterId: string }) | null>(null);
+  const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [saveState, setSaveState] = useState<SaveState>({ kind: "idle" });
   const [conflict, setConflict] = useState<ConflictState | null>(null);
   const [tiptap, setTiptap] = useState<TiptapEditor | null>(null);
@@ -248,7 +257,10 @@ export function WriteShell() {
     apiChapters
       .detail(requested)
       .then((d) => {
-        if (alive) setActiveDetail(d);
+        if (!alive) return;
+        setActiveDetail(d);
+        const local = pendingLocalDraft(d.id, d.contentJson, d.updatedAt);
+        setDraftOffer(local ? { ...local, chapterId: d.id } : null);
       })
       .catch((e) => {
         if (!alive) return;
@@ -396,6 +408,15 @@ export function WriteShell() {
           );
           setSaveState({ kind: "saved", at: Date.now() });
           setNotice((n) => (n?.retry ? null : n));
+          // 没有更新的改动在排队 = 本地草稿里那份已经落库，可以清掉
+          const queued = pendingDocRef.current;
+          if (!queued || queued.chapterId !== current.id || queued.doc === pending.doc) {
+            if (draftTimer.current) {
+              clearTimeout(draftTimer.current);
+              draftTimer.current = null;
+            }
+            clearLocalDraft(current.id);
+          }
           notifyUsageChanged();
           // 切场是后端在保存时按正文里的 sceneBreak 重算的，保存完右栏列表才对得上
           setSceneEpoch((e) => e + 1);
@@ -747,7 +768,14 @@ export function WriteShell() {
       }
       const pending: PendingDoc = { chapterId: owner, doc };
       pendingDocRef.current = pending;
-      setSaveState({ kind: "dirty" });
+      // 本地镜像一份：断网 / 崩溃 / 关机时最后几分钟的字还在
+      if (draftTimer.current) clearTimeout(draftTimer.current);
+      draftTimer.current = setTimeout(() => {
+        draftTimer.current = null;
+        saveLocalDraft(owner, doc);
+      }, 800);
+      // 已经是 dirty 就别再 set 新对象：否则每敲一个字整页（侧栏 / 编辑器 / 右栏）都要重渲染
+      setSaveState((s) => (s.kind === "dirty" ? s : { kind: "dirty" }));
       // 飞行中：等当前 flush 的续传链自动接手
       if (inflightRef.current) return;
       scheduleSave(pending);
@@ -1120,6 +1148,34 @@ export function WriteShell() {
         />
       )}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 gap-2">
+        {draftOffer && draftOffer.chapterId === activeChapterId && (
+          <div className="flex items-center gap-3 px-4 py-2.5 rounded-lg border border-warn/40 bg-warn/10 text-[12.5px]">
+            <span className="text-text">
+              发现这一章有一份 {new Date(draftOffer.at).toLocaleString()} 的本地草稿，比服务器上的新——上次可能没保存成功。
+            </span>
+            <button
+              onClick={() => {
+                const offer = draftOffer;
+                setDraftOffer(null);
+                // emitUpdate=true：恢复后照常走自动保存
+                tiptap?.commands.setContent(offer.doc, { emitUpdate: true });
+              }}
+              disabled={!tiptap}
+              className="ml-auto shrink-0 h-7 px-3 rounded-md bg-brand text-white text-[12px] disabled:opacity-50"
+            >
+              恢复本地草稿
+            </button>
+            <button
+              onClick={() => {
+                clearLocalDraft(draftOffer.chapterId);
+                setDraftOffer(null);
+              }}
+              className="shrink-0 h-7 px-2 text-[12px] text-text-mute hover:text-text"
+            >
+              丢弃
+            </button>
+          </div>
+        )}
         {notice && (
           <NoticeBar
             notice={notice}

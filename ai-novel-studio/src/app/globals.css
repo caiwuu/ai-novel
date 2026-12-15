@@ -103,13 +103,17 @@ html {
 }
 
 /* 编辑器样式 */
+/* 正文排版走 CSS 变量，由「Aa」排版菜单（lib/editor-prefs.ts）设置 */
 .editor-content {
-  line-height: 2;
-  font-size: 14px;
+  font-family: var(--ed-font, inherit);
+  line-height: var(--ed-lh, 1.9);
+  font-size: var(--ed-size, 15px);
   color: var(--color-text);
+  letter-spacing: 0.01em;
 }
 .editor-content p {
-  margin-bottom: 0.6em;
+  margin-bottom: var(--ed-gap, 0.6em);
+  text-indent: var(--ed-indent, 0);
 }
 .editor-content:focus {
   outline: none;
@@ -140,6 +144,15 @@ html {
   padding-left: 12px;
   color: var(--color-text-soft);
   margin: 0.5em 0;
+}
+/* 查找命中 */
+.tiptap-content .ProseMirror .an-search-hit {
+  background: #fef08a;
+  border-radius: 2px;
+}
+.tiptap-content .ProseMirror .an-search-hit--current {
+  background: #fb923c;
+  color: #fff;
 }
 /* 场景分隔：正文里的一条真实节点，标出"这里换场了" */
 .tiptap-content .ProseMirror .an-scene-break {

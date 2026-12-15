@@ -1,5 +1,6 @@
 "use client";
 
+import { setEditorPrefs, useEditorPrefs } from "@/lib/editor-prefs";
 import { isComposingEnter } from "@/lib/ime";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -358,6 +359,9 @@ export function Editor({
   const [activeAITab, setActiveAITab] = useState<AITab>("suggest");
   const [stuckOpen, setStuckOpen] = useState(false);
   const [wordCount, setWordCount] = useState(chapter?.wordCount ?? 0);
+  const [selectionChars, setSelectionChars] = useState(0);
+  const editorPrefs = useEditorPrefs();
+  const [editingTarget, setEditingTarget] = useState(false);
   const [hint, setHint] = useState("");
   const hintInputRef = useRef<HTMLInputElement | null>(null);
   // AI 相关的可见反馈：任务失败、写入被拒绝、以及被中止的原因。
@@ -1102,6 +1106,7 @@ export function Editor({
           onCollectSelection={handleCollectSelection}
           focusMode={focusMode}
           onToggleFocusMode={onToggleFocusMode}
+          onSelectionChars={setSelectionChars}
         />
       ) : (
         <div className="flex-1 grid place-items-center text-text-mute text-[13px]">
@@ -1273,7 +1278,52 @@ export function Editor({
 
       {/* 底部状态栏（专注模式也保留） */}
       <div className="px-6 min-h-10 py-1.5 border-t border-border-soft flex items-center gap-y-1 flex-wrap text-[12px] text-text-soft">
-        <span>字数: {wordCount.toLocaleString()}</span>
+        {/* 本章字数 / 目标：点数字改目标（每台设备各自记） */}
+        <span className="flex items-center gap-1.5" title="本章字数 / 单章目标，点目标数字可修改">
+          <span>本章 {wordCount.toLocaleString()}</span>
+          <span className="text-text-mute">/</span>
+          {editingTarget ? (
+            <input
+              autoFocus
+              type="number"
+              min={500}
+              max={50000}
+              step={500}
+              defaultValue={editorPrefs.chapterTarget}
+              onBlur={(e) => {
+                const v = parseInt(e.target.value, 10);
+                if (Number.isFinite(v) && v >= 100) setEditorPrefs({ chapterTarget: Math.min(50000, v) });
+                setEditingTarget(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                if (e.key === "Escape") setEditingTarget(false);
+              }}
+              className="w-16 h-5 px-1 rounded border border-brand bg-panel text-[11.5px] outline-none"
+            />
+          ) : (
+            <button
+              onClick={() => setEditingTarget(true)}
+              className="text-text-mute hover:text-brand hover:underline"
+            >
+              {editorPrefs.chapterTarget.toLocaleString()} 字
+            </button>
+          )}
+          <span className="w-12 h-1 rounded-full bg-border overflow-hidden">
+            <span
+              className={`block h-full rounded-full ${
+                wordCount >= editorPrefs.chapterTarget ? "bg-success" : "bg-brand"
+              }`}
+              style={{ width: `${Math.min(100, (wordCount / Math.max(1, editorPrefs.chapterTarget)) * 100)}%` }}
+            />
+          </span>
+        </span>
+        {selectionChars > 0 && (
+          <>
+            <span className="mx-3 text-border">|</span>
+            <span className="text-brand">选中 {selectionChars.toLocaleString()} 字</span>
+          </>
+        )}
         {typingSpeed > 0 && (
           <>
             <span className="mx-3 text-border">|</span>

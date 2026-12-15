@@ -27,6 +27,20 @@ import type { ProseMirrorDoc } from "@/lib/api";
 import { countWordsLive } from "@/lib/pm-plaintext";
 import { FontSize } from "./font-size";
 import { SceneBreak } from "./scene-break";
+import { Search, searchKey } from "./search";
+import { handleCleanPaste, typesetDocument } from "./typeset";
+import {
+  FONT_STACKS,
+  WIDTHS,
+  editorPrefsStyle,
+  setEditorPrefs,
+  useEditorPrefs,
+  type EditorPrefs,
+} from "@/lib/editor-prefs";
+import { isComposingEnter } from "@/lib/ime";
+
+/** 各章滚动位置（模块级：切章时组件不卸载，跨章节保留） */
+const scrollMemory = new Map<string, number>();
 
 /** 与后端 enqueue-editor-task.ts 的 SELECTION_MAX_CHARS 对齐 */
 const SELECTION_MAX_CHARS = 5000;
@@ -127,6 +141,8 @@ interface Props {
   onBubbleAI?: (action: BubbleAIAction, hint?: string) => void;
   /** M7.4b：把当前选区收藏为灵感 / 素材。resolve 表示保存成功。 */
   onCollectSelection?: (target: CollectTarget) => Promise<void>;
+  /** 选区字数变化（状态栏「选中 N 字」） */
+  onSelectionChars?: (n: number) => void;
   /** 专注模式状态（仅用于工具栏按钮高亮） */
   focusMode?: boolean;
   /** 切换专注模式（点工具栏右侧的 ⤢ 按钮触发） */
@@ -148,6 +164,7 @@ export default function ChapterEditor({
   onCurrentSceneChange,
   onBubbleAI,
   onCollectSelection,
+  onSelectionChars,
   focusMode,
   onToggleFocusMode,
   docEpoch,
@@ -155,6 +172,35 @@ export default function ChapterEditor({
 }: Props) {
   const [, force] = useState(0);
   const refresh = () => force((n) => n + 1);
+  const prefs = useEditorPrefs();
+  const typewriterRef = useRef(prefs.typewriter);
+  useEffect(() => {
+    typewriterRef.current = prefs.typewriter;
+  }, [prefs.typewriter]);
+
+  /**
+   * 打字机模式：光标所在行停在可视区 40% 高度处，一直往下写视线不用往下追。
+   * 只在编辑器有焦点、没有选区时跟随，免得拖选文字时画面乱跳。
+   */
+  // 打字机模式底部留白：按滚动区实际高度的 65% 算（窄屏整页有 zoom，vh 不准）
+  const [typewriterPad, setTypewriterPad] = useState(400);
+
+  const followCaret = (ed: TiptapEditor) => {
+    if (!typewriterRef.current || !ed.isFocused || !ed.state.selection.empty) return;
+    const viewport = ed.view.dom.closest("[data-radix-scroll-area-viewport]") as HTMLElement | null;
+    if (!viewport) return;
+    try {
+      const caret = ed.view.coordsAtPos(ed.state.selection.head);
+      const vr = viewport.getBoundingClientRect();
+      const target = vr.top + vr.height * 0.4;
+      // 窄屏整页有 CSS zoom：屏幕坐标是缩放后的像素，scrollTop 是缩放前的，要换算
+      const scale = vr.height / (viewport.clientHeight || vr.height || 1);
+      const delta = (caret.top - target) / (scale || 1);
+      if (Math.abs(delta) > 4) viewport.scrollTop += delta;
+    } catch {
+      /* 光标位置算不出（文档正在重建）：这一下不跟 */
+    }
+  };
 
   // 是否正处于"以服务端内容回填"过程，期间不要触发 onDocChange
   const hydratingRef = useRef(false);
@@ -190,6 +236,21 @@ export default function ChapterEditor({
     }
   };
 
+  const wcTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduleWordCount = (ed: TiptapEditor) => {
+    if (wcTimerRef.current) return;
+    wcTimerRef.current = setTimeout(() => {
+      wcTimerRef.current = null;
+      onWordCountChange?.(countWords(ed));
+    }, 150);
+  };
+  useEffect(
+    () => () => {
+      if (wcTimerRef.current) clearTimeout(wcTimerRef.current);
+    },
+    [],
+  );
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -201,20 +262,37 @@ export default function ChapterEditor({
       // 工具栏一直有下划线按钮并调用 toggleUnderline()，但扩展从未注册 → 点击无效
       Underline,
       SceneBreak,
+      Search,
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       Highlight.configure({ multicolor: true }),
     ],
     content: initialDoc ?? EMPTY_DOC,
     immediatelyRender: false,
+    editorProps: {
+      // 外部粘贴按纯文本、一行一段，丢掉 Word / 网页带来的样式、空行与全角缩进
+      handlePaste: (view, event) => handleCleanPaste(view, event),
+      // 中文稿不需要浏览器英文拼写检查的红波浪线
+      attributes: { spellcheck: "false" },
+    },
+    // 查找的命中数 / 当前项只改插件状态、不改文档，也要让面板跟着刷新
+    onTransaction: ({ transaction }) => {
+      if (transaction.getMeta(searchKey)) refresh();
+    },
     onSelectionUpdate: ({ editor }) => {
       refresh();
       reportCurrentScene(editor);
+      followCaret(editor);
+      const sel = editor.state.selection;
+      onSelectionChars?.(
+        sel.empty ? 0 : countWordsLive(editor.state.doc.textBetween(sel.from, sel.to, "\n", "")),
+      );
     },
     onUpdate: ({ editor }) => {
       refresh();
       // 插入 / 删除分隔符也会改变"光标在第几场"
       reportCurrentScene(editor);
-      onWordCountChange?.(countWords(editor));
+      // 字数节流到 ~150ms 一次：上层 Editor 很大，每个键都让它重渲染，长章节打字会卡
+      scheduleWordCount(editor);
       if (!hydratingRef.current) {
         onDocChange?.(
           editor.getJSON() as ProseMirrorDoc,
@@ -233,11 +311,19 @@ export default function ChapterEditor({
   // 否则正在输入的用户会失焦、光标跳动（曾是真实 bug）。
   useEffect(() => {
     if (!editor) return;
+    const viewport = editor.view.dom.closest("[data-radix-scroll-area-viewport]") as HTMLElement | null;
     hydratingRef.current = true;
     loadedChapterIdRef.current = chapterId;
     editor.commands.setContent(initialDocRef.current ?? EMPTY_DOC, {
       emitUpdate: false,
     });
+    // 切回来时接着上次看到的位置（会话内有效）
+    if (viewport) {
+      const top = (chapterId && scrollMemory.get(chapterId)) || 0;
+      requestAnimationFrame(() => {
+        viewport.scrollTop = top;
+      });
+    }
     onWordCountChange?.(countWords(editor));
     hydratingRef.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -245,13 +331,93 @@ export default function ChapterEditor({
 
   // 详情加载期间编辑器里还是上一章的内容：锁住输入，否则这些字会被算进新章
   useEffect(() => {
-    editor?.setEditable(editable !== false);
+    // 第二个参数 false：Tiptap 的 setEditable 默认会派发一次 update 事件，
+    // 被当成「正文改了」——每打开一章都白存一次、version +1，
+    // 另一个标签页开着同一章时就会凭空弹出版本冲突
+    editor?.setEditable(editable !== false, false);
   }, [editor, editable]);
 
   useEffect(() => {
     if (editor) onWordCountChange?.(countWords(editor));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
+
+  useEffect(() => {
+    if (!prefs.typewriter || !editor) return;
+    const viewport = editor.view.dom.closest("[data-radix-scroll-area-viewport]") as HTMLElement | null;
+    if (!viewport) return;
+    const measure = () => setTypewriterPad(Math.round(viewport.clientHeight * 0.65));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(viewport);
+    return () => ro.disconnect();
+  }, [prefs.typewriter, editor]);
+
+  // 记住每章滚到哪：切章时编辑器会整个卸载重建，只能边滚边记
+  useEffect(() => {
+    if (!editor) return;
+    const viewport = editor.view.dom.closest("[data-radix-scroll-area-viewport]") as HTMLElement | null;
+    if (!viewport) return;
+    const onScroll = () => {
+      const id = loadedChapterIdRef.current;
+      if (id && !hydratingRef.current) scrollMemory.set(id, viewport.scrollTop);
+    };
+    viewport.addEventListener("scroll", onScroll, { passive: true });
+    return () => viewport.removeEventListener("scroll", onScroll);
+  }, [editor]);
+
+  // ---- 一键排版 ----
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(t);
+  }, [notice]);
+  const runTypeset = () => {
+    if (!editor) return;
+    const n = typesetDocument(editor);
+    setNotice(n === 0 ? "已经很整齐，没有需要整理的地方" : `已整理 ${n} 处（删空行、去首尾空白、标点与引号统一），⌘Z 可撤销`);
+  };
+
+  // ---- 查找 / 替换 ----
+  const [findOpen, setFindOpen] = useState(false);
+  const [findReplace, setFindReplace] = useState(false);
+  const findInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!editor) return;
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+      const k = e.key.toLowerCase();
+      // ⌘F 查找；⌘⌥F / Ctrl+H 查找替换（⌘H 在 macOS 是隐藏窗口，不能占）
+      const wantFind = k === "f" && !e.altKey && !e.shiftKey;
+      const wantReplace = (k === "f" && e.altKey) || (e.ctrlKey && !e.metaKey && k === "h");
+      if (!wantFind && !wantReplace) return;
+      e.preventDefault();
+      setFindOpen(true);
+      if (wantReplace) setFindReplace(true);
+      // 选中的文字直接作为查找词
+      const sel = editor.state.selection;
+      if (!sel.empty) {
+        const text = editor.state.doc.textBetween(sel.from, sel.to, " ", " ");
+        if (text && text.length <= 100 && !text.includes("\n")) {
+          editor.commands.setSearchQuery(text);
+        }
+      }
+      requestAnimationFrame(() => {
+        findInputRef.current?.focus();
+        findInputRef.current?.select();
+      });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editor]);
+
+  const closeFind = () => {
+    setFindOpen(false);
+    editor?.commands.setSearchQuery("");
+    editor?.commands.focus();
+  };
 
   // M3.4：把 editor 实例上抛
   useEffect(() => {
@@ -326,6 +492,24 @@ export default function ChapterEditor({
           title="有序列表"
         />
         <span className="w-px h-4 bg-border mx-1" aria-hidden />
+        <TypographyMenu prefs={prefs} />
+        <button
+          onClick={runTypeset}
+          title="一键排版：删除空行、去掉段首段尾空格（含全角缩进）、中文旁的半角标点改全角、... 改 ……、引号统一成本章多数的样式。⌘Z 可撤销"
+          className="h-7 px-2 grid place-items-center rounded text-[12px] text-text-soft hover:bg-bg hover:text-text transition-colors"
+        >
+          排版
+        </button>
+        <button
+          onClick={() => {
+            setFindOpen(true);
+            requestAnimationFrame(() => findInputRef.current?.focus());
+          }}
+          title="查找 ⌘F · 替换 ⌘⌥F"
+          className="h-7 px-2 grid place-items-center rounded text-[12px] text-text-soft hover:bg-bg hover:text-text transition-colors"
+        >
+          查找
+        </button>
         <button
           onClick={() => editor.chain().focus().insertSceneBreak().run()}
           title="插入场景分隔（换地点 / 换时间 / 换视角时用）"
@@ -351,9 +535,34 @@ export default function ChapterEditor({
         )}
       </div>
 
+      {notice && (
+        <div className="relative z-20">
+          <div className="absolute left-1/2 -translate-x-1/2 top-2 px-3 py-1.5 rounded-md bg-[#1f1f2c] text-white text-[12px] shadow-lg">
+            {notice}
+          </div>
+        </div>
+      )}
+      {findOpen && (
+        <FindPanel
+          editor={editor}
+          inputRef={findInputRef}
+          showReplace={findReplace}
+          onToggleReplace={() => setFindReplace((v) => !v)}
+          onClose={closeFind}
+        />
+      )}
+
       {/* 编辑区 */}
       <ScrollArea className="flex-1 min-h-0">
-        <div className={`px-8 py-5 max-w-[760px] relative ${focusMode ? "mx-auto" : ""}`}>
+        <div
+          className={`px-8 py-5 relative ${focusMode ? "mx-auto" : ""}`}
+          style={{
+            ...editorPrefsStyle(prefs),
+            maxWidth: WIDTHS[prefs.width].px,
+            // 打字机模式要让最后一行也能停到屏幕中上部，底部留出半屏空白
+            paddingBottom: prefs.typewriter ? typewriterPad : undefined,
+          }}
+        >
           <EditorContent
             editor={editor}
             className={`editor-content tiptap-content outline-none transition-opacity ${
@@ -907,4 +1116,249 @@ function AlignPicker({ editor }: { editor: TiptapEditor }) {
 // 每次自动保存回写服务端字数，底部数字就会当场往下跳一截。
 function countWords(editor: TiptapEditor): number {
   return countWordsLive(editor.getText());
+}
+
+/** 查找 / 替换面板：贴在工具栏下方右侧，不挡正文开头 */
+function FindPanel({
+  editor,
+  inputRef,
+  showReplace,
+  onToggleReplace,
+  onClose,
+}: {
+  editor: TiptapEditor;
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  showReplace: boolean;
+  onToggleReplace: () => void;
+  onClose: () => void;
+}) {
+  // 查找词以插件状态为准（⌘F 带入选中文字时也走插件），输入框直接受控于它
+  const state = searchKey.getState(editor.state);
+  const query = state?.query ?? "";
+  const [replacement, setReplacement] = useState("");
+  const total = state?.matches.length ?? 0;
+  const index = state?.index ?? -1;
+
+  const onQuery = (v: string) => {
+    editor.commands.setSearchQuery(v);
+  };
+
+  const keyNav = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      onClose();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (isComposingEnter(e)) return;
+      if (e.shiftKey) editor.commands.searchPrev();
+      else editor.commands.searchNext();
+    }
+  };
+
+  const btn =
+    "h-6 min-w-6 px-1.5 grid place-items-center rounded text-[11.5px] text-text-soft hover:bg-bg hover:text-text disabled:opacity-40 disabled:hover:bg-transparent";
+
+  return (
+    <div className="relative z-20">
+      <div className="absolute right-6 top-2 w-[360px] bg-panel border border-border rounded-lg shadow-lg p-2 space-y-1.5">
+        <div className="flex items-center gap-1">
+          <button
+            onClick={onToggleReplace}
+            className={btn}
+            title={showReplace ? "收起替换" : "展开替换（⌘⌥F）"}
+            aria-label="切换替换"
+          >
+            {showReplace ? "▾" : "▸"}
+          </button>
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={(e) => onQuery(e.target.value)}
+            onKeyDown={keyNav}
+            placeholder="查找"
+            className="flex-1 min-w-0 h-7 px-2 rounded border border-border bg-bg text-[12.5px] outline-none focus:border-brand"
+          />
+          <span className="w-14 text-center text-[11px] text-text-mute tabular-nums">
+            {query ? (total ? `${index + 1}/${total}` : "无结果") : ""}
+          </span>
+          <button
+            className={btn}
+            disabled={!total}
+            onClick={() => editor.commands.searchPrev()}
+            title="上一个（⇧回车）"
+            aria-label="上一个"
+          >
+            ↑
+          </button>
+          <button
+            className={btn}
+            disabled={!total}
+            onClick={() => editor.commands.searchNext()}
+            title="下一个（回车）"
+            aria-label="下一个"
+          >
+            ↓
+          </button>
+          <button className={btn} onClick={onClose} title="关闭（Esc）" aria-label="关闭查找">
+            ✕
+          </button>
+        </div>
+        {showReplace && (
+          <div className="flex items-center gap-1 pl-7">
+            <input
+              value={replacement}
+              onChange={(e) => setReplacement(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  onClose();
+                } else if (e.key === "Enter") {
+                  e.preventDefault();
+                  if (isComposingEnter(e)) return;
+                  editor.commands.replaceCurrent(replacement);
+                }
+              }}
+              placeholder="替换为"
+              className="flex-1 min-w-0 h-7 px-2 rounded border border-border bg-bg text-[12.5px] outline-none focus:border-brand"
+            />
+            <button
+              className={btn}
+              disabled={index < 0}
+              onClick={() => editor.commands.replaceCurrent(replacement)}
+              title="替换当前（回车）"
+            >
+              替换
+            </button>
+            <button
+              className={btn}
+              disabled={!total}
+              onClick={() => editor.commands.replaceAll(replacement)}
+              title="全部替换（可 ⌘Z 一次撤销）"
+            >
+              全部替换
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** 「Aa」排版菜单：只改显示，不写进正文 */
+function TypographyMenu({ prefs }: { prefs: EditorPrefs }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const seg = (active: boolean) =>
+    `h-7 px-2.5 rounded text-[12px] border transition-colors ${
+      active ? "border-brand bg-brand-soft text-brand" : "border-border text-text-soft hover:border-brand/50"
+    }`;
+  const row = "flex items-center gap-2";
+  const label = "w-14 shrink-0 text-[11.5px] text-text-mute";
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        title="正文排版：字体、字号、行距、首行缩进、版心宽度、打字机模式"
+        aria-label="正文排版"
+        aria-expanded={open}
+        className={`h-7 px-2 grid place-items-center rounded text-[12.5px] font-medium transition-colors ${
+          open ? "bg-brand-soft text-brand" : "text-text-soft hover:bg-bg hover:text-text"
+        }`}
+      >
+        Aa
+      </button>
+      {open && (
+        <div className="absolute left-0 top-full mt-1 z-50 w-[300px] bg-panel border border-border rounded-lg shadow-lg p-3 space-y-2.5">
+          <div className={row}>
+            <span className={label}>字体</span>
+            {(Object.keys(FONT_STACKS) as Array<keyof typeof FONT_STACKS>).map((f) => (
+              <button
+                key={f}
+                onClick={() => setEditorPrefs({ font: f })}
+                className={seg(prefs.font === f)}
+                style={{ fontFamily: FONT_STACKS[f].css }}
+              >
+                {FONT_STACKS[f].label}
+              </button>
+            ))}
+          </div>
+          <div className={row}>
+            <span className={label}>字号</span>
+            <button
+              onClick={() => setEditorPrefs({ size: Math.max(12, prefs.size - 1) })}
+              className={seg(false)}
+              aria-label="字号减小"
+            >
+              A−
+            </button>
+            <span className="w-10 text-center text-[12px] tabular-nums">{prefs.size}px</span>
+            <button
+              onClick={() => setEditorPrefs({ size: Math.min(24, prefs.size + 1) })}
+              className={seg(false)}
+              aria-label="字号增大"
+            >
+              A+
+            </button>
+          </div>
+          <div className={row}>
+            <span className={label}>行距</span>
+            {[1.6, 1.9, 2.2].map((v) => (
+              <button key={v} onClick={() => setEditorPrefs({ lineHeight: v })} className={seg(prefs.lineHeight === v)}>
+                {v === 1.6 ? "紧凑" : v === 1.9 ? "适中" : "宽松"}
+              </button>
+            ))}
+          </div>
+          <div className={row}>
+            <span className={label}>段距</span>
+            {[0, 0.6, 1.2].map((v) => (
+              <button key={v} onClick={() => setEditorPrefs({ paraGap: v })} className={seg(prefs.paraGap === v)}>
+                {v === 0 ? "无" : v === 0.6 ? "小" : "大"}
+              </button>
+            ))}
+          </div>
+          <div className={row}>
+            <span className={label}>版心</span>
+            {(Object.keys(WIDTHS) as Array<keyof typeof WIDTHS>).map((w) => (
+              <button key={w} onClick={() => setEditorPrefs({ width: w })} className={seg(prefs.width === w)}>
+                {WIDTHS[w].label}
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-[12px] text-text-soft cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={prefs.indent}
+              onChange={(e) => setEditorPrefs({ indent: e.target.checked })}
+              className="h-3.5 w-3.5 accent-brand"
+            />
+            段首缩进两字（只是显示，不会往正文里加空格）
+          </label>
+          <label className="flex items-center gap-2 text-[12px] text-text-soft cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={prefs.typewriter}
+              onChange={(e) => setEditorPrefs({ typewriter: e.target.checked })}
+              className="h-3.5 w-3.5 accent-brand"
+            />
+            打字机模式（正在写的那一行停在屏幕中上部）
+          </label>
+        </div>
+      )}
+    </div>
+  );
 }

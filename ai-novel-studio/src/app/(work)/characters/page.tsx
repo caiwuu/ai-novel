@@ -546,7 +546,9 @@ function InlineField({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const valueRef = useRef(value);
-  valueRef.current = value;
+  useEffect(() => {
+    valueRef.current = value;
+  }, [value]);
 
   // 高度跟内容走，长简介不用在三行小框里滚
   useEffect(() => {
@@ -576,7 +578,9 @@ function InlineField({
 
   // 切走角色 / 离开页面时还有没存的改动：立即存，不能随组件卸载丢掉
   const saveRef = useRef(save);
-  saveRef.current = save;
+  useEffect(() => {
+    saveRef.current = save;
+  });
   useEffect(
     () => () => {
       if (timerRef.current) void saveRef.current(valueRef.current);
