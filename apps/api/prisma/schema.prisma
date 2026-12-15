@@ -771,3 +771,10 @@ model WorkOnboarding {
 
   @@index([userId, committedAt])
 }
+
+/// 站点级运营配置（后台网站设置持久化）
+model SiteConfig {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}

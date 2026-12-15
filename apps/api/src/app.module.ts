@@ -31,6 +31,7 @@ import { MaterialsModule } from "./modules/materials/materials.module";
 import { ToolsModule } from "./modules/tools/tools.module";
 import { SearchModule } from "./modules/search/search.module";
 import { BackupModule } from "./modules/backup/backup.module";
+import { OpsModule } from "./modules/ops/ops.module";
 
 @Module({
   imports: [
@@ -67,6 +68,7 @@ import { BackupModule } from "./modules/backup/backup.module";
     ToolsModule,
     SearchModule,
     BackupModule,
+    OpsModule,
   ],
   providers: [
     {

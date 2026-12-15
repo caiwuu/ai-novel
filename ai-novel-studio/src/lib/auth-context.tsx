@@ -92,7 +92,12 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactNode {
   // 服务不可达时不跳（见上），交给下面的重试界面。
   useEffect(() => {
     if (loading || unreachable) return;
-    if (!user && pathname && !PUBLIC_PATHS.has(pathname)) {
+    if (
+      !user &&
+      pathname &&
+      !PUBLIC_PATHS.has(pathname) &&
+      !pathname.startsWith("/k/")
+    ) {
       // 带上 query：作品内页面全靠 ?work= 定位，只回传 pathname 的话
       // 登录后会落到一个缺参数的空页面
       const search =

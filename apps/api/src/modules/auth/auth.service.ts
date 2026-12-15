@@ -17,6 +17,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -195,6 +196,30 @@ export class AuthService {
     password: string;
     displayName?: string;
   }): Promise<RegisteredUser> {
+    // 读取站点配置：检查是否开放注册 & 新用户默认套餐
+    let defaultPlan: "free" | "pro" | "team" = "free";
+    try {
+      const cfg = await this.prisma.siteConfig.findUnique({
+        where: { key: "site_settings" },
+      });
+      const v = cfg?.value as
+        | { registrationEnabled?: boolean; defaultPlan?: string }
+        | undefined;
+      if (v?.registrationEnabled === false) {
+        throw new ForbiddenException({
+          error: {
+            code: ERROR_CODES.AUTH_NOT_AVAILABLE,
+            message: "当前站点已暂停新用户注册",
+          },
+        });
+      }
+      if (v?.defaultPlan === "pro" || v?.defaultPlan === "team") {
+        defaultPlan = v.defaultPlan;
+      }
+    } catch (e) {
+      if (e instanceof ForbiddenException) throw e;
+    }
+
     const email = this.normalizeEmail(input.email);
     this.assertStrongPassword(input.password);
 
@@ -217,6 +242,7 @@ export class AuthService {
         id: `u_${ulid()}`,
         email,
         passwordHash,
+        plan: defaultPlan,
         displayName: input.displayName?.trim() || null,
       },
       select: {

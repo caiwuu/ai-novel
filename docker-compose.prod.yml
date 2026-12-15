@@ -72,6 +72,9 @@ services:
       MAIL_FROM: ${MAIL_FROM:-}
       MAIL_LOG_ONLY: ${MAIL_LOG_ONLY:-0}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-}
+      OPS_HASH: ${OPS_HASH:-}
+      OPS_ACCESS_KEY: ${OPS_ACCESS_KEY:-}
+      OPS_ADMIN_EMAILS: ${OPS_ADMIN_EMAILS:-}
     volumes:
       - exports_data:/data/exports
     depends_on:
