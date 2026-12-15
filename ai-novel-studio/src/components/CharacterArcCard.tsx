@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ARC_STAGES, type CharacterSummary } from "@ai-novel/shared";
 import { apiCharacters } from "@/lib/api";
 import { formatApiError } from "@/lib/format-error";
+import { Slider } from "@/components/ui/slider";
 
 /**
  * 角色成长弧线：阶段 / 完成度 / 当前情绪 / 最近变化。
@@ -162,14 +163,14 @@ export function CharacterArcCard({
           </div>
           <label className="flex items-center gap-2 text-[12px]">
             <span className="text-text-mute w-14 shrink-0">完成度</span>
-            <input
-              type="range"
+            <Slider
               min={0}
               max={100}
               step={5}
               value={progress}
-              onChange={(e) => setProgress(Number(e.target.value))}
-              className="flex-1 accent-[var(--color-brand)]"
+              onChange={setProgress}
+              aria-label="完成度"
+              className="flex-1"
             />
             <span className="tabular-nums w-9 text-right">{progress}%</span>
           </label>

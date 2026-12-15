@@ -564,11 +564,11 @@ function WorkCompareTable({ rows }: { rows: WorkStatsByWorkItem[] }) {
               <div className="flex-1 truncate text-text font-medium">
                 {r.title}
               </div>
-              <span className="text-text-mute">
+              <span className="text-text-mute whitespace-nowrap shrink-0 tabular-nums">
                 {formatWords(r.totalWords)} / {progressPercent(r.progress)}%
               </span>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-2">
               <div className="flex-1 h-1.5 rounded-full bg-bg overflow-hidden">
                 <div
                   className="h-full rounded-full"
@@ -578,7 +578,7 @@ function WorkCompareTable({ rows }: { rows: WorkStatsByWorkItem[] }) {
                   }}
                 />
               </div>
-              <span className="text-[11px] text-text-mute w-[68px] text-right">
+              <span className="text-[11px] text-text-mute whitespace-nowrap shrink-0 tabular-nums text-right">
                 {r.totalChapters} 章 · {r.aiCalls} AI
               </span>
             </div>

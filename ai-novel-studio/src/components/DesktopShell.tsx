@@ -167,16 +167,14 @@ function DesktopTopBar() {
       <button
         type="button"
         onClick={() => setPaletteOpen(true)}
-        className="flex-1 max-w-[520px] flex items-center gap-2 h-9 px-3.5 bg-bg hover:bg-bg/70 rounded-lg text-[13px] text-text-mute transition-colors"
+        className="mr-auto w-full max-w-[440px] min-w-[200px] flex items-center gap-2 h-9 px-3.5 bg-bg hover:bg-bg/70 rounded-lg text-[13px] text-text-mute transition-colors"
       >
-        <IconSearch width={14} height={14} />
-        <span className="flex-1 text-left">搜作品 / 章节正文 / 角色 / 设定…</span>
-        <span className="text-[11px] px-1.5 py-0.5 bg-panel border border-border rounded text-text-mute">
+        <IconSearch width={14} height={14} className="shrink-0" />
+        <span className="flex-1 min-w-0 text-left truncate">搜作品 / 章节正文 / 角色 / 设定…</span>
+        <span className="shrink-0 whitespace-nowrap text-[11px] px-1.5 py-0.5 bg-panel border border-border rounded text-text-mute">
           ⌘K
         </span>
       </button>
-
-      <div className="flex-1" />
 
       {/* 与写作页 TopBar 保持一致的四个图标：设置 / 帮助 / 通知 / 用户 */}
       <div className="flex items-center gap-3">

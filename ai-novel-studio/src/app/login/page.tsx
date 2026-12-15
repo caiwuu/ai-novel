@@ -19,6 +19,7 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import { ApiError, apiAuth } from "@/lib/api";
 import { formatApiError } from "@/lib/format-error";
+import { Checkbox } from "@/components/ui/checkbox";
 
 type Tab = "login" | "register" | "forgot";
 
@@ -374,11 +375,10 @@ function LoginForm({
 
       <div className="mt-3 flex items-center justify-between text-[12.5px]">
         <label className="flex items-center gap-2 cursor-pointer text-text-soft hover:text-text">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={remember}
-            onChange={(e) => setRemember(e.target.checked)}
-            className="w-3.5 h-3.5 accent-[#6c5ce7]"
+            onChange={setRemember}
+            size="sm"
           />
           记住我
         </label>
@@ -546,11 +546,11 @@ function RegisterForm({
       </div>
 
       <label className="mt-4 flex items-start gap-2 text-[12px] text-text-soft cursor-pointer">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={agree}
-          onChange={(e) => setAgree(e.target.checked)}
-          className="mt-0.5 w-3.5 h-3.5 accent-[#6c5ce7]"
+          onChange={setAgree}
+          size="sm"
+          className="mt-0.5"
         />
         {/* 条款文档还没写，就不能做成看着能点、点了没反应的链接 */}
         <span>
@@ -767,6 +767,7 @@ function OAuthSection() {
   const next = safeNext(searchParams?.get("next"));
   // 整页跳转有几百毫秒空窗，不给反馈用户会以为按钮没响应而连点
   const [pending, setPending] = useState<"google" | "github" | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   /**
    * 直跳后端 /api/v1/auth/oauth/:provider，让它 302 到 provider 授权页。
@@ -812,9 +813,14 @@ function OAuthSection() {
           icon={<IconWechat width={16} height={16} />}
           label="微信"
           disabled={pending !== null}
-          onClick={() => alert("微信登录将在 ICP 备案后开放～")}
+          onClick={() => setNotice("微信登录将在 ICP 备案后开放～")}
         />
       </div>
+      {notice && (
+        <div className="mt-3 px-3 py-2 rounded-lg bg-bg border border-border text-[12px] text-text-soft text-center">
+          {notice}
+        </div>
+      )}
     </div>
   );
 }

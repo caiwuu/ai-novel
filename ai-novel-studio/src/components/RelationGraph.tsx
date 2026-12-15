@@ -23,6 +23,7 @@ import {
 import { formatApiError } from "@/lib/format-error";
 import { ROLE_DECOR } from "@/lib/format";
 import { Select } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { isComposingEnter } from "@/lib/ime";
 
 // ---------------------------------------------------------------------------
@@ -396,12 +397,11 @@ export function RelationGraph({ workId, characters }: Props) {
       {focusId && <span className="text-[10.5px] text-text-mute">只看 TA 的直接关系</span>}
       <div className="ml-auto flex items-center gap-1.5">
         {view === "graph" && (
-          <label className="flex items-center gap-1 text-[11px] text-text-mute cursor-pointer select-none">
-            <input
-              type="checkbox"
+          <label className="flex items-center gap-1.5 text-[11px] text-text-mute cursor-pointer select-none whitespace-nowrap">
+            <Checkbox
               checked={showLabels}
-              onChange={(e) => setLabelPref(e.target.checked)}
-              className="h-3 w-3 accent-brand"
+              onChange={setLabelPref}
+              size="sm"
             />
             标签
           </label>
@@ -907,14 +907,22 @@ function GraphCanvas({
                   <circle cx={p.x} cy={p.y} r={r} fill={color} />
                   <text
                     x={p.x}
-                    y={p.y + 5}
+                    y={p.y + 4.5}
                     textAnchor="middle"
-                    fontSize={r >= 30 ? 15 : 13}
+                    fontSize={
+                      c.name.length >= 3
+                        ? r >= 30
+                          ? 12.5
+                          : 11
+                        : r >= 30
+                          ? 15
+                          : 13
+                    }
                     fontWeight={600}
                     fill="white"
                     pointerEvents="none"
                   >
-                    {c.name.slice(0, 2)}
+                    {c.name.length <= 3 ? c.name : c.name.slice(0, 2)}
                   </text>
                   <text
                     x={p.x}
@@ -1226,11 +1234,10 @@ function RelationEditor({
         ))}
       </div>
       <label className="flex items-center gap-1.5 text-[11.5px] text-text-soft cursor-pointer select-none">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={!visible}
-          onChange={(e) => setVisible(!e.target.checked)}
-          className="h-3.5 w-3.5 accent-brand"
+          onChange={(checked) => setVisible(!checked)}
+          size="sm"
         />
         暗线（读者还不知道；AI 续写只会写成潜台词）
       </label>
@@ -1311,14 +1318,35 @@ function AddRelationForm({
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
   const [type, setType] = useState("");
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const suggestWrapRef = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState(false);
   const [busy, setBusy] = useState(false);
   const options = characters.map((c) => ({ value: c.id, label: c.name }));
+
+  useEffect(() => {
+    if (!suggestOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!suggestWrapRef.current?.contains(e.target as Node)) {
+        setSuggestOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [suggestOpen]);
+
+  const filteredSuggestions = useMemo(() => {
+    const q = type.trim();
+    if (!q) return REL_SUGGESTIONS;
+    const matched = REL_SUGGESTIONS.filter((s) => s.includes(q));
+    return matched.length > 0 ? matched : REL_SUGGESTIONS;
+  }, [type]);
 
   const submit = async () => {
     const t = type.trim();
     if (!fromId || !toId || !t || busy) return;
     setBusy(true);
+    setSuggestOpen(false);
     const ok = await onCreate({ fromId, toId, type: t, visible: !hidden });
     setBusy(false);
     if (ok) {
@@ -1328,54 +1356,85 @@ function AddRelationForm({
   };
 
   return (
-    <div className="flex items-center gap-1.5 flex-wrap">
+    <div className="flex items-center gap-1 flex-nowrap min-w-0">
       <Select
         value={fromId}
         onChange={setFromId}
+        size="sm"
         options={[{ value: "", label: "角色 A" }, ...options.filter((o) => o.value !== toId)]}
-        className="min-w-[92px]"
+        className="w-[78px] shrink-0"
       />
-      <span className="text-[11px] text-text-mute">→</span>
+      <span className="text-[11px] text-text-mute shrink-0">→</span>
       <Select
         value={toId}
         onChange={setToId}
+        size="sm"
         options={[{ value: "", label: "角色 B" }, ...options.filter((o) => o.value !== fromId)]}
-        className="min-w-[92px]"
+        className="w-[78px] shrink-0"
       />
-      <input
-        value={type}
-        onChange={(e) => setType(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            if (isComposingEnter(e)) return;
-            void submit();
-          }
-        }}
-        placeholder="关系，可自填（如 师徒）"
-        title="关系类型可以自己写，最多 20 字；下拉里只是常用建议"
-        maxLength={TYPE_MAX}
-        list="rel-suggestions"
-        className="w-[160px] h-8 px-2 rounded-md border border-border bg-panel text-[12px] outline-none focus:border-brand"
-      />
-      <datalist id="rel-suggestions">
-        {REL_SUGGESTIONS.map((t) => (
-          <option key={t} value={t} />
-        ))}
-      </datalist>
-      <label className="flex items-center gap-1 text-[11px] text-text-soft cursor-pointer select-none">
+      <div ref={suggestWrapRef} className="relative flex-1 min-w-0 max-w-[180px]">
         <input
-          type="checkbox"
+          value={type}
+          onFocus={() => setSuggestOpen(true)}
+          onChange={(e) => {
+            setType(e.target.value);
+            setSuggestOpen(true);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setSuggestOpen(false);
+              return;
+            }
+            if (e.key === "Enter") {
+              e.preventDefault();
+              if (isComposingEnter(e)) return;
+              void submit();
+            }
+          }}
+          placeholder="关系（如 师徒）"
+          title="关系类型可以自己写，最多 20 字；下拉里只是常用建议"
+          maxLength={TYPE_MAX}
+          className="w-full h-7 px-2 rounded-md border border-border bg-panel text-[12px] outline-none focus:border-brand"
+        />
+        {suggestOpen && (
+          <div className="absolute left-0 bottom-full mb-1 z-50 w-[180px] max-h-[220px] overflow-y-auto bg-panel border border-border rounded-lg shadow-lg py-1">
+            {filteredSuggestions.map((s) => {
+              const active = s === type.trim();
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    setType(s);
+                    setSuggestOpen(false);
+                  }}
+                  className={`w-full h-7 px-2.5 flex items-center justify-between text-[12px] text-left transition-colors ${
+                    active
+                      ? "bg-brand-soft/60 text-brand font-medium"
+                      : "text-text hover:bg-bg"
+                  }`}
+                >
+                  <span className="truncate">{s}</span>
+                  {active && <span className="text-[11px] text-brand shrink-0">✓</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <label className="flex items-center gap-1 text-[11px] text-text-soft cursor-pointer select-none whitespace-nowrap shrink-0">
+        <Checkbox
           checked={hidden}
-          onChange={(e) => setHidden(e.target.checked)}
-          className="h-3.5 w-3.5 accent-brand"
+          onChange={setHidden}
+          size="sm"
         />
         暗线
       </label>
       <button
         onClick={() => void submit()}
         disabled={!fromId || !toId || !type.trim() || busy}
-        className="h-8 px-3 rounded-md bg-brand text-white text-[12px] hover:bg-brand-strong disabled:opacity-50"
+        className="h-7 px-2.5 rounded-md bg-brand text-white text-[12px] hover:bg-brand-strong disabled:opacity-50 whitespace-nowrap shrink-0"
       >
         {busy ? "…" : "添加"}
       </button>

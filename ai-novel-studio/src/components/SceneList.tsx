@@ -21,6 +21,7 @@ import type {
 import { apiAiHistory, apiCharacters, apiChapters, apiScenes } from "@/lib/api";
 import { waitForTask } from "@/lib/ai-task-wait";
 import { formatApiError } from "@/lib/format-error";
+import { Select } from "./ui/select";
 
 export function SceneList({
   chapterId,
@@ -269,9 +270,11 @@ function SuggestScenesButton({
       const { inserted, missed } = await onApply(proposals);
       setProposals(null);
       setResult(
-        missed > 0
-          ? `插入 ${inserted} 个分隔，${missed} 处没在正文里找到对应位置`
-          : `已插入 ${inserted} 个分隔`,
+        inserted === 0
+          ? "未能在正文里定位到建议的分场位置，可在正文光标处点工具栏「◇ 分场」手动插入"
+          : missed > 0
+            ? `已插入 ${inserted} 个分隔，另有 ${missed} 处未在正文里找到对应位置`
+            : `已插入 ${inserted} 个分隔`,
       );
       await onDone();
     } catch (e) {
@@ -407,18 +410,16 @@ function SceneMetaForm({
           onChange={(e) => setStoryTime(e.target.value)}
         />
       </div>
-      <select
-        className={field}
+      <Select
         value={pov}
-        onChange={(e) => setPov(e.target.value)}
-      >
-        <option value="">视角人物（未指定）</option>
-        {characters.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
-      </select>
+        onChange={setPov}
+        size="sm"
+        className="w-full"
+        options={[
+          { value: "", label: "视角人物（未指定）" },
+          ...characters.map((c) => ({ value: c.id, label: c.name })),
+        ]}
+      />
       <input
         className={field}
         placeholder="这一场要达成什么"

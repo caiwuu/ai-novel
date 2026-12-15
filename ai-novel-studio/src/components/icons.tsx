@@ -14,9 +14,12 @@ const base = {
 };
 
 export const IconLogo = (p: IconProps) => (
-  <svg {...base} viewBox="0 0 24 24" {...p}>
-    <path d="M4 19V6a2 2 0 0 1 2-2h11l3 3v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" />
-    <path d="M8 9h8M8 13h8M8 17h5" />
+  <svg width={16} height={16} viewBox="0 0 24 24" fill="none" {...p}>
+    <path
+      d="M12.7 2.4C14.7 4.6 17.6 8.3 17.3 12.1C17.1 14.4 15.6 16.1 15.1 17.3H8.9C8.4 16.1 6.9 14.4 6.7 12.1C6.4 8.3 9.3 4.6 11.3 2.4V9.9L10.8 10.6L8.7 11.4L10.8 12.2L12 14.4L13.2 12.2L15.3 11.4L13.2 10.6L12.7 9.9V2.4Z"
+      fill="currentColor"
+    />
+    <rect x="8.2" y="18.8" width="7.6" height="2.2" rx="1.1" fill="currentColor" opacity="0.9" />
   </svg>
 );
 

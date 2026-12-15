@@ -62,18 +62,6 @@ body {
   overflow: hidden;
 }
 
-/* 桌面 IDE：低于 1280px 等比缩放，避免三栏被挤压 */
-@media (max-width: 1279px) {
-  body {
-    zoom: 0.62;
-  }
-  /* zoom 会把 100vh 也缩到 62%：13 寸屏 / 半屏窗口下整个应用只占上半截，
-     下面 38% 是空白。根容器按缩放比反算回满屏高度。 */
-  .app-root {
-    height: calc(100vh / 0.62);
-  }
-}
-
 /* 滚动条美化：极细样式 */
 html {
   scrollbar-width: thin;
@@ -208,6 +196,15 @@ html {
 .tiptap-content .ProseMirror mark {
   border-radius: 2px;
   padding: 0 1px;
+}
+
+/* 编辑器失焦时保留选区拖蓝（如点「自由改写」输入框、底栏 AI 助手输入要求） */
+.tiptap-content .ProseMirror .an-blur-selection {
+  background: rgba(59, 130, 246, 0.24);
+  border-radius: 2px;
+}
+[data-theme="dark"] .tiptap-content .ProseMirror .an-blur-selection {
+  background: rgba(96, 165, 250, 0.3);
 }
 
 /* 高亮选中段 */

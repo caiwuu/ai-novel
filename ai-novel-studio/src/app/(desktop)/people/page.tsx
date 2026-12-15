@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { IconClose, IconUsers } from "@/components/icons";
 import { Select } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   apiCrossCharacters,
   type CrossWorkCharacterItem,
@@ -618,12 +619,12 @@ function CloneDialog({
           options={candidates.map((w) => ({ value: w.id, label: w.title }))}
           className="w-full"
         />
-        <label className="mt-3 flex items-start gap-2 text-[12.5px] text-text-soft cursor-pointer">
-          <input
-            type="checkbox"
+        <label className="mt-3 flex items-start gap-2 text-[12.5px] text-text-soft cursor-pointer select-none">
+          <Checkbox
             checked={includeRelations}
-            onChange={(e) => onIncludeRelationsChange(e.target.checked)}
-            className="accent-brand mt-0.5"
+            onChange={onIncludeRelationsChange}
+            size="sm"
+            className="mt-0.5"
           />
           <span>
             一并复制角色关系
@@ -695,7 +696,7 @@ function CompareView({
                   <th key={r.id} className="text-left p-3 align-top">
                     <div className="flex items-center gap-2">
                       <div
-                        className={`w-8 h-8 rounded-full bg-gradient-to-br ${decor.gradient} grid place-items-center text-white text-[12px] font-semibold`}
+                        className={`w-8 h-8 rounded-full bg-gradient-to-br ${decor.gradient} grid place-items-center text-white text-[12px] font-semibold shrink-0`}
                       >
                         {r.name[0]}
                       </div>

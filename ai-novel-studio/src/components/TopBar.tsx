@@ -83,9 +83,9 @@ export function TopBar() {
 
   return (
     <header className="h-14 bg-panel border-b border-border flex items-center justify-between px-5 shrink-0">
-      <div className="flex items-center gap-6">
-        <Link href="/" className="flex items-center gap-2" title="返回工作台">
-          <div className="w-7 h-7 rounded-lg bg-brand text-white grid place-items-center">
+      <div className="flex items-center gap-6 min-w-0">
+        <Link href="/" className="flex items-center gap-2 shrink-0 whitespace-nowrap" title="返回工作台">
+          <div className="w-7 h-7 rounded-lg bg-brand text-white grid place-items-center shrink-0">
             <IconLogo width={16} height={16} />
           </div>
           <span className="font-semibold text-[15px]">AI小说工坊</span>
@@ -94,7 +94,7 @@ export function TopBar() {
         <ProjectSwitcher />
       </div>
 
-      <nav className="flex items-center gap-1 bg-bg rounded-lg p-1">
+      <nav className="flex items-center gap-1 bg-bg rounded-lg p-1 shrink-0">
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = t.match.some((p) =>
@@ -107,7 +107,7 @@ export function TopBar() {
             <Link
               key={t.href}
               href={href}
-              className={`flex items-center gap-1.5 px-4 py-1.5 rounded-md text-[13px] transition-colors ${
+              className={`flex items-center gap-1.5 px-4 py-1.5 rounded-md text-[13px] transition-colors whitespace-nowrap shrink-0 ${
                 active
                   ? "bg-panel text-brand shadow-sm font-medium"
                   : "text-text-soft hover:text-text"
@@ -120,7 +120,7 @@ export function TopBar() {
         })}
       </nav>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 shrink-0">
         <ExportMenu workId={activeWorkId} chapterId={activeChapterId} />
         <SettingsMenu />
         <HelpMenu />
@@ -1372,7 +1372,7 @@ function SettingRow({
 }) {
   return (
     <div>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 shrink-0">
         <span className="w-[140px] shrink-0 text-[12.5px] text-text-soft">
           {label}
         </span>

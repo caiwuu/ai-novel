@@ -418,8 +418,9 @@ export function WriteShell() {
             clearLocalDraft(current.id);
           }
           notifyUsageChanged();
-          // 切场是后端在保存时按正文里的 sceneBreak 重算的，保存完右栏列表才对得上
+          // 切场与上下文（出场角色等）都在正文保存后变化，顺手同步右栏
           setSceneEpoch((e) => e + 1);
+          setContextEpoch((e) => e + 1);
           saved = true;
         } catch (e) {
           if (e instanceof ApiError && e.code === "CHAPTER_VERSION_CONFLICT") {
@@ -534,115 +535,131 @@ export function WriteShell() {
     void handleChapterSelect(queryChapter);
   }, [queryChapter, activeChapterId, handleChapterSelect]);
 
+  // 标题 / 目标 / 状态三个元信息 PATCH 共用一条串行队列，避免连改标题+目标撞乐观锁 409
+  const metaQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const enqueueMetaUpdate = useCallback(
+    <T,>(task: () => Promise<T>): Promise<T> => {
+      const next = metaQueueRef.current.then(task, task);
+      metaQueueRef.current = next.catch(() => undefined);
+      return next;
+    },
+    [],
+  );
+
   // ---- 5.4) 保存"章节标题"：先 flush 正文 pending，再单独 PATCH title
   const handleSaveTitle = useCallback(
-    async (title: string) => {
-      const current = detailRef.current;
-      if (!current) return;
-      const trimmed = title.trim();
-      if (!trimmed) throw new Error("标题不能为空");
-      if (trimmed === current.title) return;
-      await flushPending();
-      const baseline = detailRef.current;
-      if (!baseline) return;
-      const updated = await apiChapters.update(baseline.id, {
-        version: baseline.version,
-        title: trimmed,
-      });
-      const nextDetail: ChapterDetail = {
-        ...baseline,
-        version: updated.version,
-        updatedAt: updated.updatedAt,
-        title: trimmed,
-      };
-      detailRef.current = nextDetail;
-      setActiveDetail(nextDetail);
-      setChapters((rows) =>
-        rows.map((r) =>
-          r.id === updated.id
-            ? {
-                ...r,
-                version: updated.version,
-                updatedAt: updated.updatedAt,
-                title: trimmed,
-              }
-            : r,
-        ),
-      );
-    },
-    [flushPending],
+    (title: string) =>
+      enqueueMetaUpdate(async () => {
+        const current = detailRef.current;
+        if (!current) return;
+        const trimmed = title.trim();
+        if (!trimmed) throw new Error("标题不能为空");
+        if (trimmed === current.title) return;
+        await flushPending();
+        const baseline = detailRef.current;
+        if (!baseline) return;
+        const updated = await apiChapters.update(baseline.id, {
+          version: baseline.version,
+          title: trimmed,
+        });
+        const nextDetail: ChapterDetail = {
+          ...baseline,
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+          title: trimmed,
+        };
+        detailRef.current = nextDetail;
+        setActiveDetail(nextDetail);
+        setChapters((rows) =>
+          rows.map((r) =>
+            r.id === updated.id
+              ? {
+                  ...r,
+                  version: updated.version,
+                  updatedAt: updated.updatedAt,
+                  title: trimmed,
+                }
+              : r,
+          ),
+        );
+        setContextEpoch((e) => e + 1);
+      }),
+    [enqueueMetaUpdate, flushPending],
   );
 
   // ---- 5.5) 保存"本章目标"：先 flush 正文 pending，再单独 PATCH goal
   const handleSaveGoal = useCallback(
-    async (goal: string | null) => {
-      const current = detailRef.current;
-      if (!current) return;
-      // 把待写正文先 flush 完，避免 version 抢冲突
-      await flushPending();
-      const baseline = detailRef.current;
-      if (!baseline) return;
-      const updated = await apiChapters.update(baseline.id, {
-        version: baseline.version,
-        goal,
-      });
-      const nextDetail: ChapterDetail = {
-        ...baseline,
-        version: updated.version,
-        updatedAt: updated.updatedAt,
-        goal,
-      };
-      detailRef.current = nextDetail;
-      setActiveDetail(nextDetail);
-      setChapters((rows) =>
-        rows.map((r) =>
-          r.id === updated.id
-            ? { ...r, version: updated.version, updatedAt: updated.updatedAt }
-            : r,
-        ),
-      );
-    },
-    [flushPending],
+    (goal: string | null) =>
+      enqueueMetaUpdate(async () => {
+        const current = detailRef.current;
+        if (!current) return;
+        // 把待写正文先 flush 完，避免 version 抢冲突
+        await flushPending();
+        const baseline = detailRef.current;
+        if (!baseline) return;
+        const updated = await apiChapters.update(baseline.id, {
+          version: baseline.version,
+          goal,
+        });
+        const nextDetail: ChapterDetail = {
+          ...baseline,
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+          goal,
+        };
+        detailRef.current = nextDetail;
+        setActiveDetail(nextDetail);
+        setChapters((rows) =>
+          rows.map((r) =>
+            r.id === updated.id
+              ? { ...r, version: updated.version, updatedAt: updated.updatedAt }
+              : r,
+          ),
+        );
+        setContextEpoch((e) => e + 1);
+      }),
+    [enqueueMetaUpdate, flushPending],
   );
 
   // ---- 5.7) 保存"章节状态":先 flush 正文,再单独 PATCH status
   const handleSaveStatus = useCallback(
-    async (status: ChapterStatus) => {
-      const current = detailRef.current;
-      if (!current) return;
-      if (current.status === status) return;
-      await flushPending();
-      const baseline = detailRef.current;
-      if (!baseline) return;
-      const justFinishing = status === "done" && baseline.status !== "done";
-      const updated = await apiChapters.update(baseline.id, {
-        version: baseline.version,
-        status,
-      });
-      const nextDetail: ChapterDetail = {
-        ...baseline,
-        version: updated.version,
-        updatedAt: updated.updatedAt,
-        status,
-      };
-      detailRef.current = nextDetail;
-      setActiveDetail(nextDetail);
-      setChapters((rows) =>
-        rows.map((r) =>
-          r.id === updated.id
-            ? {
-                ...r,
-                version: updated.version,
-                updatedAt: updated.updatedAt,
-                status,
-              }
-            : r,
-        ),
-      );
-      // 刚切到 done:后端 UsageDaily.chaptersDone +1,通知 dashboard 刷新
-      if (justFinishing) notifyUsageChanged();
-    },
-    [flushPending],
+    (status: ChapterStatus) =>
+      enqueueMetaUpdate(async () => {
+        const current = detailRef.current;
+        if (!current) return;
+        if (current.status === status) return;
+        await flushPending();
+        const baseline = detailRef.current;
+        if (!baseline) return;
+        const justFinishing = status === "done" && baseline.status !== "done";
+        const updated = await apiChapters.update(baseline.id, {
+          version: baseline.version,
+          status,
+        });
+        const nextDetail: ChapterDetail = {
+          ...baseline,
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+          status,
+        };
+        detailRef.current = nextDetail;
+        setActiveDetail(nextDetail);
+        setChapters((rows) =>
+          rows.map((r) =>
+            r.id === updated.id
+              ? {
+                  ...r,
+                  version: updated.version,
+                  updatedAt: updated.updatedAt,
+                  status,
+                }
+              : r,
+          ),
+        );
+        // 刚切到 done:后端 UsageDaily.chaptersDone +1,通知 dashboard 刷新
+        if (justFinishing) notifyUsageChanged();
+      }),
+    [enqueueMetaUpdate, flushPending],
   );
 
   // ---- 5.6) 删除章节(软删入回收站)
@@ -857,39 +874,52 @@ export function WriteShell() {
       const chapterId = detailRef.current?.id;
       if (!ed || !chapterId) return { inserted: 0, missed: splits.length };
 
-      // 1) 锚点 → 文档位置
+      // 1) 锚点 → 文档位置（先精确匹配，未命中时退化用前 6-8 字前缀匹配，容忍模型偶发改写尾字）
       type Hit = { docPos: number; needSplit: boolean; split: SceneSplitProposal };
       const hits: Hit[] = [];
       const seen = new Set<number>();
+      const findInDoc = (needle: string): { docPos: number; needSplit: boolean } | null => {
+        if (!needle) return null;
+        let found: { docPos: number; needSplit: boolean } | null = null;
+        ed.state.doc.forEach((node, offset) => {
+          if (found || !node.isTextblock) return;
+          const { norm, rawIndex } = normalizeAnchor(node.textContent);
+          const at = norm.indexOf(needle);
+          if (at < 0) return;
+          const rawOffset = rawIndex[at] ?? 0;
+          found = {
+            // offset 是段落节点本身的位置，+1 进入它的内容
+            docPos: rawOffset === 0 ? offset : offset + 1 + rawOffset,
+            needSplit: rawOffset > 0,
+          };
+        });
+        return found;
+      };
       // 第一条建议是章首那一场，本来就不需要分隔符
       for (const split of splits.slice(1)) {
         const { norm: anchor } = normalizeAnchor(split.anchorText);
         if (!anchor) continue;
-        let hit: Hit | null = null;
-        ed.state.doc.forEach((node, offset) => {
-          if (hit || !node.isTextblock) return;
-          const { norm, rawIndex } = normalizeAnchor(node.textContent);
-          const at = norm.indexOf(anchor);
-          if (at < 0) return;
-          const rawOffset = rawIndex[at] ?? 0;
-          hit = {
-            // offset 是段落节点本身的位置，+1 进入它的内容
-            docPos: rawOffset === 0 ? offset : offset + 1 + rawOffset,
-            needSplit: rawOffset > 0,
-            split,
-          };
-        });
-        if (hit && !seen.has((hit as Hit).docPos)) {
-          seen.add((hit as Hit).docPos);
-          hits.push(hit);
+        const matched =
+          findInDoc(anchor) ??
+          (anchor.length > 8 ? findInDoc(anchor.slice(0, 8)) : null) ??
+          (anchor.length > 6 ? findInDoc(anchor.slice(0, 6)) : null);
+        if (matched && !seen.has(matched.docPos)) {
+          seen.add(matched.docPos);
+          hits.push({ ...matched, split });
         }
       }
       hits.sort((a, b) => a.docPos - b.docPos);
+
+      // 一处都没命中：直接返回，不要静默覆盖第 1 场元信息
+      if (hits.length === 0) {
+        return { inserted: 0, missed: splits.length - 1 };
+      }
 
       // 2) 倒序插入
       const tr = ed.state.tr;
       const breakType = ed.schema.nodes.sceneBreak;
       if (!breakType) return { inserted: 0, missed: splits.length - 1 };
+      const firstInsertedPos = hits[0].docPos;
       for (let i = hits.length - 1; i >= 0; i--) {
         const h = hits[i];
         const node = breakType.create({
@@ -904,8 +934,18 @@ export function WriteShell() {
           tr.insert(h.docPos, node);
         }
       }
-      if (hits.length > 0) ed.view.dispatch(tr);
+      ed.view.dispatch(tr);
+      // 滚到第一个新插入的分隔符，让作者立刻看到插入生效
+      ed.chain()
+        .setTextSelection(Math.min(firstInsertedPos + 1, ed.state.doc.content.size))
+        .scrollIntoView()
+        .run();
 
+      // 显式写入 pendingDocRef，确保 flushPending 一定把带 sceneBreak 的文档落盘
+      pendingDocRef.current = {
+        chapterId,
+        doc: ed.getJSON() as ProseMirrorDoc,
+      };
       // 3) 落盘，让后端切场
       await flushPending();
 

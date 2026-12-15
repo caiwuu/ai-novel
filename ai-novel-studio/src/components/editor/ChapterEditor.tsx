@@ -23,10 +23,12 @@ import {
   IconExpand,
 } from "../icons";
 import { ScrollArea } from "../ui/scroll-area";
+import { Checkbox } from "../ui/checkbox";
 import type { ProseMirrorDoc } from "@/lib/api";
 import { countWordsLive } from "@/lib/pm-plaintext";
 import { FontSize } from "./font-size";
 import { SceneBreak } from "./scene-break";
+import { BlurSelectionHighlight } from "./selection-highlight";
 import { Search, searchKey } from "./search";
 import { handleCleanPaste, typesetDocument } from "./typeset";
 import {
@@ -262,6 +264,7 @@ export default function ChapterEditor({
       // 工具栏一直有下划线按钮并调用 toggleUnderline()，但扩展从未注册 → 点击无效
       Underline,
       SceneBreak,
+      BlurSelectionHighlight,
       Search,
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       Highlight.configure({ multicolor: true }),
@@ -445,7 +448,7 @@ export default function ChapterEditor({
   return (
     <>
       {/* 富文本工具栏 */}
-      <div className="px-6 py-1.5 border-y border-border-soft flex items-center gap-0.5 text-[12px]">
+      <div className="px-6 py-1.5 border-y border-border-soft flex items-center flex-wrap gap-x-0.5 gap-y-1 text-[12px]">
         <BlockStyleDropdown editor={editor} />
         <span className="w-px h-4 bg-border mx-1 shrink-0" />
         <FontSizeDropdown editor={editor} />
@@ -491,12 +494,12 @@ export default function ChapterEditor({
           icon={<IconListOl width={14} height={14} />}
           title="有序列表"
         />
-        <span className="w-px h-4 bg-border mx-1" aria-hidden />
+        <span className="w-px h-4 bg-border mx-1 shrink-0" aria-hidden />
         <TypographyMenu prefs={prefs} />
         <button
           onClick={runTypeset}
           title="一键排版：删除空行、去掉段首段尾空格（含全角缩进）、中文旁的半角标点改全角、... 改 ……、引号统一成本章多数的样式。⌘Z 可撤销"
-          className="h-7 px-2 grid place-items-center rounded text-[12px] text-text-soft hover:bg-bg hover:text-text transition-colors"
+          className="h-7 px-2 inline-flex items-center justify-center whitespace-nowrap shrink-0 rounded text-[12px] text-text-soft hover:bg-bg hover:text-text transition-colors"
         >
           排版
         </button>
@@ -506,7 +509,7 @@ export default function ChapterEditor({
             requestAnimationFrame(() => findInputRef.current?.focus());
           }}
           title="查找 ⌘F · 替换 ⌘⌥F"
-          className="h-7 px-2 grid place-items-center rounded text-[12px] text-text-soft hover:bg-bg hover:text-text transition-colors"
+          className="h-7 px-2 inline-flex items-center justify-center whitespace-nowrap shrink-0 rounded text-[12px] text-text-soft hover:bg-bg hover:text-text transition-colors"
         >
           查找
         </button>
@@ -514,7 +517,7 @@ export default function ChapterEditor({
           onClick={() => editor.chain().focus().insertSceneBreak().run()}
           title="插入场景分隔（换地点 / 换时间 / 换视角时用）"
           aria-label="插入场景分隔"
-          className="h-7 px-2 grid place-items-center rounded text-[12px] text-text-soft hover:bg-bg hover:text-text transition-colors"
+          className="h-7 px-2 inline-flex items-center justify-center whitespace-nowrap shrink-0 rounded text-[12px] text-text-soft hover:bg-bg hover:text-text transition-colors"
         >
           ◇ 分场
         </button>
@@ -524,7 +527,7 @@ export default function ChapterEditor({
             title={focusMode ? "退出专注模式 (⌘.)" : "进入专注模式 (⌘.)"}
             aria-label={focusMode ? "退出专注模式" : "进入专注模式"}
             aria-pressed={!!focusMode}
-            className={`ml-auto w-7 h-7 grid place-items-center rounded transition-colors ${
+            className={`ml-auto w-7 h-7 grid place-items-center shrink-0 rounded transition-colors ${
               focusMode
                 ? "bg-brand-soft text-brand"
                 : "text-text-soft hover:bg-bg hover:text-text"
@@ -659,6 +662,11 @@ function BubbleFreeRewrite({ onSubmit }: { onSubmit: (hint: string) => void }) {
             value={hint}
             onChange={(e) => setHint(e.target.value)}
             onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setOpen(false);
+                return;
+              }
               if (e.key !== "Enter") return;
               // 中文输入法回车是在上屏候选词，不是提交
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
@@ -892,7 +900,7 @@ function ToolbarDropdown({
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen((v) => !v)}
-        className={`flex items-center gap-1 px-1.5 h-7 rounded transition-colors ${
+        className={`flex items-center gap-1 px-1.5 h-7 rounded whitespace-nowrap shrink-0 transition-colors ${
           open ? "bg-bg text-text" : "text-text-soft hover:bg-bg"
         }`}
       >
@@ -1283,7 +1291,7 @@ function TypographyMenu({ prefs }: { prefs: EditorPrefs }) {
         Aa
       </button>
       {open && (
-        <div className="absolute left-0 top-full mt-1 z-50 w-[300px] bg-panel border border-border rounded-lg shadow-lg p-3 space-y-2.5">
+        <div className="absolute right-0 top-full mt-1 z-50 w-[300px] bg-panel border border-border rounded-lg shadow-lg p-3 space-y-2.5">
           <div className={row}>
             <span className={label}>字体</span>
             {(Object.keys(FONT_STACKS) as Array<keyof typeof FONT_STACKS>).map((f) => (
@@ -1340,20 +1348,18 @@ function TypographyMenu({ prefs }: { prefs: EditorPrefs }) {
             ))}
           </div>
           <label className="flex items-center gap-2 text-[12px] text-text-soft cursor-pointer select-none">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={prefs.indent}
-              onChange={(e) => setEditorPrefs({ indent: e.target.checked })}
-              className="h-3.5 w-3.5 accent-brand"
+              onChange={(checked) => setEditorPrefs({ indent: checked })}
+              size="sm"
             />
             段首缩进两字（只是显示，不会往正文里加空格）
           </label>
           <label className="flex items-center gap-2 text-[12px] text-text-soft cursor-pointer select-none">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={prefs.typewriter}
-              onChange={(e) => setEditorPrefs({ typewriter: e.target.checked })}
-              className="h-3.5 w-3.5 accent-brand"
+              onChange={(checked) => setEditorPrefs({ typewriter: checked })}
+              size="sm"
             />
             打字机模式（正在写的那一行停在屏幕中上部）
           </label>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { IconHistory } from "@/components/icons";
 import { Select } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   apiAiHistory,
   type AITaskHistoryDetail,
@@ -430,9 +431,9 @@ export default function AiHistoryPage() {
               <button
                 key={s.id}
                 onClick={() => setStatus(s.id)}
-                className={`px-3 h-7 rounded-full text-[12px] transition-colors ${
+                className={`px-3 h-7 rounded-full text-[12px] transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? "bg-text text-white"
+                    ? "bg-text text-bg font-medium"
                     : "bg-bg text-text-soft hover:bg-border"
                 }`}
               >
@@ -458,12 +459,11 @@ export default function AiHistoryPage() {
             </span>
           )}
 
-          <label className="ml-2 inline-flex items-center gap-1.5 text-[12px] text-text-soft cursor-pointer">
-            <input
-              type="checkbox"
+          <label className="ml-2 inline-flex items-center gap-1.5 text-[12px] text-text-soft cursor-pointer whitespace-nowrap select-none">
+            <Checkbox
               checked={parentOnly}
-              onChange={(e) => setParentOnly(e.target.checked)}
-              className="accent-brand"
+              onChange={setParentOnly}
+              size="sm"
             />
             仅父任务
           </label>

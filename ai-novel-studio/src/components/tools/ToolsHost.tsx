@@ -11,6 +11,8 @@
  * 各处入口（dashboard 卡 / Sidebar 等）调 `open(kind)` 触发。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Slider } from "@/components/ui/slider";
 import {
   apiChapters,
   apiCharacters,
@@ -257,13 +259,13 @@ function InspireSeedsModal({
             />
           </FieldLabel>
           <FieldLabel label={`生成条数（${count}）`}>
-            <input
-              type="range"
+            <Slider
               min={3}
               max={8}
               value={count}
-              onChange={(e) => setCount(Number(e.target.value))}
-              className="w-full accent-brand"
+              onChange={setCount}
+              aria-label="生成条数"
+              className="w-full"
             />
           </FieldLabel>
           {error && <ErrorBox message={error} />}
@@ -489,25 +491,23 @@ function OutlineGenModal({
           </FieldLabel>
           <div className="grid grid-cols-2 gap-3">
             <FieldLabel label={`卷数（${volumeCount}）`}>
-              <input
-                type="range"
+              <Slider
                 min={1}
                 max={3}
                 value={volumeCount}
-                onChange={(e) => setVolumeCount(Number(e.target.value))}
-                className="w-full accent-brand"
+                onChange={setVolumeCount}
+                aria-label="卷数"
+                className="w-full"
               />
             </FieldLabel>
             <FieldLabel label={`每卷章节数（${chaptersPerVolume}）`}>
-              <input
-                type="range"
+              <Slider
                 min={3}
                 max={30}
                 value={chaptersPerVolume}
-                onChange={(e) =>
-                  setChaptersPerVolume(Number(e.target.value))
-                }
-                className="w-full accent-brand"
+                onChange={setChaptersPerVolume}
+                aria-label="每卷章节数"
+                className="w-full"
               />
             </FieldLabel>
           </div>
@@ -854,13 +854,13 @@ function WorldBatchModal({
             </FieldLabel>
           </div>
           <FieldLabel label={`生成条数（${count}）`}>
-            <input
-              type="range"
+            <Slider
               min={4}
               max={12}
               value={count}
-              onChange={(e) => setCount(Number(e.target.value))}
-              className="w-full accent-brand"
+              onChange={setCount}
+              aria-label="生成条数"
+              className="w-full"
             />
           </FieldLabel>
           {error && <ErrorBox message={error} />}
@@ -962,11 +962,10 @@ function WorldBatchResult({
           key={i}
           className="flex gap-3 p-4 rounded-xl border border-border bg-bg-soft cursor-pointer hover:border-brand/40"
         >
-          <input
-            type="checkbox"
+          <Checkbox
             checked={selected.has(i)}
             onChange={() => toggle(i)}
-            className="mt-1 accent-brand"
+            className="mt-1"
           />
           <div className="flex-1 min-w-0">
             <div className="flex items-baseline gap-2 mb-1">
@@ -1302,11 +1301,10 @@ function CharacterBatchResult({
           key={i}
           className="flex gap-3 p-4 rounded-xl border border-border bg-bg-soft cursor-pointer hover:border-brand/40"
         >
-          <input
-            type="checkbox"
+          <Checkbox
             checked={selected.has(i)}
             onChange={() => toggle(i)}
-            className="mt-1 accent-brand"
+            className="mt-1"
           />
           <div className="flex-1 min-w-0">
             <div className="flex items-baseline gap-2 mb-1">

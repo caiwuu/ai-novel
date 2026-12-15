@@ -167,13 +167,16 @@ export function AIContinueBar({ workId, chapterId, editor, compact }: Props) {
     setCanDiscard(false);
   };
 
-  // succeeded / cancelled 3s 后自动收回；failed 不自动收——
-  // 失败恰恰是唯一需要用户看清的状态。
-  // 可丢弃时把窗口拉长到 12s：3 秒不够读完 200 字再决定要不要。
+  // cancelled / 无可丢弃的 succeeded 3s 后自动收回；
+  // canDiscard 期间不倒计时收回——作者需要时间通读刚写完的 200 字，
+  // 一旦继续打字或手动点关闭就会自然收起；failed 同样留给用户读完再关。
   const [autoHide, setAutoHide] = useState(false);
   useEffect(() => {
-    if (state.kind === "succeeded" || state.kind === "cancelled") {
-      const t = setTimeout(() => setAutoHide(true), canDiscard ? 12000 : 3000);
+    if (
+      state.kind === "cancelled" ||
+      (state.kind === "succeeded" && !canDiscard)
+    ) {
+      const t = setTimeout(() => setAutoHide(true), 3000);
       return () => clearTimeout(t);
     }
     // 用 timeout 而不是同步 setState：同步改会触发级联渲染（react-hooks/set-state-in-effect）
@@ -217,9 +220,15 @@ export function AIContinueBar({ workId, chapterId, editor, compact }: Props) {
   const continueKeys = comboKeys(useShortcutBinding("aiContinue")).join("");
 
   return (
-    <div className={compact ? "min-w-0" : "px-6"}>
-      <div className={`flex items-center gap-1.5 ${compact ? "" : "flex-wrap"}`}>
-        <span className="text-[11.5px] text-text-mute mr-1 shrink-0">{compact ? "续写" : "AI 续写："}</span>
+    <div className={compact ? "relative min-w-0" : "px-6"}>
+      <div
+        className={`flex items-center ${
+          compact
+            ? "gap-1 flex-nowrap overflow-x-auto [scrollbar-width:none]"
+            : "gap-1.5 flex-wrap"
+        }`}
+      >
+        <span className="text-[11.5px] text-text-mute mr-0.5 shrink-0 whitespace-nowrap">{compact ? "续写" : "AI 续写："}</span>
         {BUTTONS.map((b) => {
           // 两条流同时往一个 Tiptap 文档里写会把正文搅成交错的乱码，
           // 所以别处（AI 面板 / 卡住面板）在跑时这里也要锁住
@@ -236,7 +245,7 @@ export function AIContinueBar({ workId, chapterId, editor, compact }: Props) {
                     ? `${b.hint}（${continueKeys}）`
                     : b.hint
               }
-              className={`group flex items-center gap-1 shrink-0 ${compact ? "h-6 px-2" : "h-7 px-2.5"} rounded-md border text-[12px] transition-colors ${
+              className={`group flex items-center gap-1 shrink-0 whitespace-nowrap ${compact ? "h-6 px-1.5 text-[11.5px]" : "h-7 px-2.5 text-[12px]"} rounded-md border transition-colors ${
                 locked
                   ? "border-border text-text-mute cursor-not-allowed"
                   : "border-border text-text-soft hover:text-brand hover:border-brand"
@@ -250,14 +259,14 @@ export function AIContinueBar({ workId, chapterId, editor, compact }: Props) {
           );
         })}
 
-        <div className={`${compact ? "ml-1" : "ml-auto"} flex items-center gap-0.5`}>
+        <div className={`${compact ? "ml-1" : "ml-auto"} flex items-center gap-0.5 shrink-0`}>
           {LENGTHS.map((l) => (
             <button
               key={l.key}
               onClick={() => setLength(l.key)}
               disabled={busy}
               title={compact ? l.label : undefined}
-              className={`h-6 px-2 rounded text-[11px] transition-colors ${
+              className={`h-6 ${compact ? "px-1.5" : "px-2"} rounded text-[11px] whitespace-nowrap shrink-0 transition-colors ${
                 length === l.key
                   ? "bg-brand-soft text-brand font-medium"
                   : "text-text-mute hover:text-text"
@@ -270,16 +279,22 @@ export function AIContinueBar({ workId, chapterId, editor, compact }: Props) {
       </div>
 
       {showStatus && (
-        <div className="mt-2 flex items-center gap-2 text-[11.5px]">
+        <div
+          className={
+            compact
+              ? "absolute left-0 bottom-full mb-2.5 z-30 max-w-full inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-panel border border-border shadow-md text-[11.5px] whitespace-nowrap"
+              : "mt-2 flex items-center gap-2 text-[11.5px]"
+          }
+        >
           {state.kind === "streaming" && (
             <>
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-brand animate-pulse" />
-              <span className="text-text-soft">
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-brand animate-pulse shrink-0" />
+              <span className="text-text-soft whitespace-nowrap">
                 生成中… 已写入 {state.accumulated} 字
               </span>
               <button
                 onClick={cancel}
-                className="ml-auto text-text-soft hover:text-danger"
+                className="ml-2 text-text-soft hover:text-danger whitespace-nowrap shrink-0"
               >
                 取消
               </button>
@@ -288,35 +303,43 @@ export function AIContinueBar({ workId, chapterId, editor, compact }: Props) {
           {state.kind === "succeeded" &&
             (canDiscard ? (
               <>
-                <span className="text-success">
+                <span className="text-success whitespace-nowrap shrink-0">
                   已写入 {insertedChars} 字
                 </span>
-                <span className="text-text-mute">· 不满意？</span>
+                <span className="text-text-mute whitespace-nowrap shrink-0">· 不满意？</span>
                 <button
                   onClick={retry}
-                  className="px-1.5 h-5 rounded border border-border text-text-soft hover:text-brand hover:border-brand"
+                  className="px-2 h-5 rounded border border-border text-text-soft hover:text-brand hover:border-brand whitespace-nowrap shrink-0"
                 >
                   重写一次
                 </button>
                 <button
                   onClick={discard}
-                  className="px-1.5 h-5 rounded border border-border text-text-soft hover:text-danger hover:border-danger"
+                  className="px-2 h-5 rounded border border-border text-text-soft hover:text-danger hover:border-danger whitespace-nowrap shrink-0"
                 >
                   丢弃这段
                 </button>
-                <span className="ml-auto text-text-mute">继续打字即保留</span>
+                <span className="text-text-mute whitespace-nowrap shrink-0">继续打字即保留</span>
+                <button
+                  type="button"
+                  onClick={() => setCanDiscard(false)}
+                  aria-label="关闭提示"
+                  className="ml-1 text-text-mute hover:text-text shrink-0"
+                >
+                  ×
+                </button>
               </>
             ) : (
-              <span className="text-success">
+              <span className="text-success whitespace-nowrap">
                 {discarded ? "已丢弃" : "完成"}
               </span>
             ))}
           {state.kind === "cancelled" && (
-            <span className="text-text-mute">已取消</span>
+            <span className="text-text-mute whitespace-nowrap">已取消</span>
           )}
           {state.kind === "failed" && (
             <>
-              <span className="text-danger flex-1 min-w-0" title={state.code}>
+              <span className="text-danger flex-1 min-w-0 truncate" title={state.code}>
                 {state.message}
               </span>
               <button

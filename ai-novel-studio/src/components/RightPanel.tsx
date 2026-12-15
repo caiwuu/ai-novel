@@ -14,6 +14,8 @@ import {
   IconLightning,
 } from "./icons";
 import { ScrollArea } from "./ui/scroll-area";
+import { Checkbox } from "./ui/checkbox";
+import { ConfirmDialog } from "./ui/confirm-dialog";
 import { waitForTask, type WaitTaskResult } from "@/lib/ai-task-wait";
 import { formatApiError } from "@/lib/format-error";
 import { chapterLabel as formatChapterLabel } from "@/lib/chapter-label";
@@ -131,7 +133,7 @@ export function RightPanel({
               aria-selected={active}
               aria-controls={`rp-panel-${t.key}`}
               onClick={() => setTab(t.key)}
-              className={`px-3 py-2 text-[13px] relative ${
+              className={`px-3 py-2 text-[13px] relative whitespace-nowrap shrink-0 ${
                 active ? "text-text font-medium" : "text-text-soft"
               }`}
             >
@@ -2129,6 +2131,7 @@ function AIToolsTabContent({
     "chapter" | "full" | "summary" | "hooks" | null
   >(null);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [checkedChapterId, setCheckedChapterId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [chapterFilter, setChapterFilter] = useState(true); // 默认只看本章相关
@@ -2250,6 +2253,9 @@ function AIToolsTabContent({
           done: "本章体检完成",
           failed: "本章体检失败",
         });
+        if (result === "succeeded") {
+          setCheckedChapterId(activeChapterId);
+        }
       }
       await reload();
     } catch (e) {
@@ -2345,15 +2351,11 @@ function AIToolsTabContent({
     }
   };
 
-  const applySummaryToGoal = async () => {
+  const [confirmOverwriteGoal, setConfirmOverwriteGoal] = useState(false);
+
+  const commitSummaryToGoal = async () => {
     if (!activeChapterId || !summaryResult || !onApplyGoal) return;
-    const existing = currentGoal?.trim();
-    if (
-      existing &&
-      !confirm(`本章已有目标，将被替换：\n\n${existing}\n\n确定覆盖？`)
-    ) {
-      return;
-    }
+    setConfirmOverwriteGoal(false);
     setSummaryResult({ ...summaryResult, applying: true });
     try {
       await onApplyGoal(summaryResult.text);
@@ -2362,6 +2364,16 @@ function AIToolsTabContent({
       setSummaryResult({ ...summaryResult, applying: false });
       say("error", formatApiError(e, { fallback: "应用失败" }));
     }
+  };
+
+  const applySummaryToGoal = async () => {
+    if (!activeChapterId || !summaryResult || !onApplyGoal) return;
+    const existing = currentGoal?.trim();
+    if (existing) {
+      setConfirmOverwriteGoal(true);
+      return;
+    }
+    await commitSummaryToGoal();
   };
 
   // A.1.3「提取本章伏笔」：候选勾选后批量入伏笔库（plantedAt = 当前章）
@@ -2547,12 +2559,22 @@ function AIToolsTabContent({
                   </button>
                   <button
                     onClick={() => setSummaryResult(null)}
-                    className="px-2 h-6 rounded text-[11px] text-text-mute hover:bg-panel"
+                    className="px-2 h-6 rounded text-[11px] text-text-mute hover:bg-panel whitespace-nowrap shrink-0"
                   >
                     关闭
                   </button>
                 </div>
               </div>
+            )}
+            {confirmOverwriteGoal && (
+              <ConfirmDialog
+                title="覆盖本章目标？"
+                description={`本章已有目标，将被替换：\n\n${currentGoal?.trim() ?? ""}`}
+                confirmText="确定覆盖"
+                cancelText="取消"
+                onConfirm={() => void commitSummaryToGoal()}
+                onCancel={() => setConfirmOverwriteGoal(false)}
+              />
             )}
             <AIToolButton
               title={busy === "hooks" ? "扫描中…（约 10 秒）" : "提取本章伏笔"}
@@ -2573,22 +2595,22 @@ function AIToolsTabContent({
                 <ul className="space-y-1">
                   {hookCandidates.map((h, i) => (
                     <li key={i} className="flex items-start gap-1.5">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={h.checked}
                         disabled={h.saved}
-                        onChange={(e) =>
+                        size="sm"
+                        onChange={(checked) =>
                           setHookCandidates((cur) =>
                             cur
                               ? cur.map((x, j) =>
                                   j === i
-                                    ? { ...x, checked: e.target.checked }
+                                    ? { ...x, checked }
                                     : x,
                                 )
                               : cur,
                           )
                         }
-                        className="mt-0.5 h-3.5 w-3.5 accent-brand shrink-0"
+                        className="mt-0.5"
                       />
                       <span className="flex-1 leading-snug">
                         <span className="font-medium text-text">
@@ -2822,7 +2844,9 @@ function AIToolsTabContent({
                   ? "加载中…"
                   : report
                     ? "未发现未解决的问题"
-                    : "暂无问题记录——跑一次上面的「全文体检」才有全书结论"}
+                    : checkedChapterId && checkedChapterId === activeChapterId
+                      ? "本章体检通过，未发现明显问题"
+                      : "暂无问题记录——跑一次上面的「全文体检」才有全书结论"}
             </div>
           ) : (
             <div className="space-y-2">

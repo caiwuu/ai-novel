@@ -194,19 +194,21 @@ export function Sidebar({
                   <IconChevronDown
                     width={14}
                     height={14}
-                    className="text-text-mute"
+                    className="text-text-mute shrink-0"
                   />
                 ) : (
                   <IconChevronRight
                     width={14}
                     height={14}
-                    className="text-text-mute"
+                    className="text-text-mute shrink-0"
                   />
                 )}
                 <span className="flex-1 text-left truncate">{vol.title}</span>
                 <span
                   title={vol.progressHint}
-                  className="text-[11px] text-text-mute group-hover:hidden"
+                  className={`text-[11px] text-text-mute shrink-0 whitespace-nowrap ${
+                    showVolumeMenu ? "group-hover:hidden" : ""
+                  }`}
                 >
                   ({vol.progress})
                 </span>
@@ -285,7 +287,11 @@ export function Sidebar({
                         </span>
                       ) : (
                         <>
-                          <span className="shrink-0 min-w-5 h-4 inline-flex items-center justify-center whitespace-nowrap group-hover:hidden">
+                          <span
+                            className={`shrink-0 min-w-5 h-4 inline-flex items-center justify-center whitespace-nowrap ${
+                              onDeleteChapter ? "group-hover:hidden" : ""
+                            }`}
+                          >
                             {ch.status && statusIcon[ch.status]}
                           </span>
                           {onDeleteChapter && (

@@ -433,10 +433,17 @@ export default function AnalyzePage() {
 
         {!loading && !report && !reportUnavailable && (
           <div className="col-span-12 bg-panel rounded-xl p-12 text-center">
-            <p className="text-[14px] text-text-soft">这本书还没有体检报告。</p>
+            <p className="text-[14px] font-medium text-text">这本书还没有体检报告</p>
             <p className="text-[12px] text-text-mute mt-2">
-              点击右上角「立即生成」让 AI 全书扫描并产出节奏 / 冲突 / 一致性等指标。
+              让 AI 全书扫描并产出节奏曲线、冲突密度、人物活跃度与一致性建议。
             </p>
+            <button
+              onClick={runFull}
+              disabled={running}
+              className="mt-5 inline-flex items-center gap-2 h-9 px-5 rounded-lg bg-brand hover:bg-brand-strong text-white text-[13px] font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              {running ? "体检中…" : "立即生成体检报告"}
+            </button>
           </div>
         )}
 

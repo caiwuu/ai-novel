@@ -972,7 +972,7 @@ export function Editor({
               type="button"
               onClick={onOpenRevisions}
               title="版本历史：AI 改写前会自动存档，可随时回到之前的稿子"
-              className="h-6 px-2 rounded-md border border-border text-[11px] text-text-mute hover:text-brand hover:border-brand transition-colors"
+              className="h-6 px-2 rounded-md border border-border text-[11px] text-text-mute hover:text-brand hover:border-brand transition-colors whitespace-nowrap shrink-0"
             >
               版本
             </button>
@@ -1257,7 +1257,7 @@ export function Editor({
                       {c.icon}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-[12.5px] font-medium text-text leading-tight">
+                      <div className="text-[12.5px] font-medium text-text leading-tight truncate">
                         {c.tag}
                       </div>
                       <div className="text-[10.5px] text-text-mute mt-0.5 truncate">
@@ -1277,9 +1277,9 @@ export function Editor({
         </div>
 
       {/* 底部状态栏（专注模式也保留） */}
-      <div className="px-6 min-h-10 py-1.5 border-t border-border-soft flex items-center gap-y-1 flex-wrap text-[12px] text-text-soft">
+      <div className="px-5 min-h-10 py-1.5 border-t border-border-soft flex items-center text-[12px] text-text-soft">
         {/* 本章字数 / 目标：点数字改目标（每台设备各自记） */}
-        <span className="flex items-center gap-1.5" title="本章字数 / 单章目标，点目标数字可修改">
+        <span className="flex items-center gap-1.5 whitespace-nowrap shrink-0" title="本章字数 / 单章目标，点目标数字可修改">
           <span>本章 {wordCount.toLocaleString()}</span>
           <span className="text-text-mute">/</span>
           {editingTarget ? (
@@ -1320,28 +1320,30 @@ export function Editor({
         </span>
         {selectionChars > 0 && (
           <>
-            <span className="mx-3 text-border">|</span>
-            <span className="text-brand">选中 {selectionChars.toLocaleString()} 字</span>
+            <span className="mx-2 text-border shrink-0">|</span>
+            <span className="text-brand whitespace-nowrap shrink-0">选中 {selectionChars.toLocaleString()} 字</span>
           </>
         )}
         {typingSpeed > 0 && (
           <>
-            <span className="mx-3 text-border">|</span>
-            <span title="最近 60 秒的输入速度">{typingSpeed} 字/分</span>
+            <span className="mx-2 text-border shrink-0">|</span>
+            <span className="whitespace-nowrap shrink-0" title="最近 60 秒的输入速度">{typingSpeed} 字/分</span>
           </>
         )}
-        <span className="mx-3 text-border">|</span>
-        <span>{renderSaveLabel(saveState)}</span>
-        {/* 专注模式也保留续写条：全屏写作时照样要用 AI 续写 */}
+        <span className="mx-2 text-border shrink-0">|</span>
+        <span className="whitespace-nowrap shrink-0">{renderSaveLabel(saveState)}</span>
+        {/* 专注模式也保留续写条：与字数、我卡住了同占一行（不把 overflow 放外层，避免裁切上浮状态条） */}
         {statusSlot && (
-          <div className="ml-4 flex-1 min-w-0 overflow-x-auto [scrollbar-width:none]">{statusSlot}</div>
+          <div className="ml-3 flex-1 min-w-0">
+            {statusSlot}
+          </div>
         )}
 
-        <div className="ml-auto pl-2 flex items-center gap-2">
+        <div className="ml-auto pl-2 flex items-center gap-2 shrink-0">
           {(
             <button
               onClick={() => setStuckOpen((v) => !v)}
-              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12px] font-medium shadow-sm transition-colors ${
+              className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12px] font-medium shadow-sm transition-colors whitespace-nowrap shrink-0 ${
                 stuckOpen
                   ? "bg-brand-strong text-white"
                   : "bg-brand text-white hover:bg-brand-strong"

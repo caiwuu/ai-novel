@@ -170,8 +170,8 @@ function OutlineInner() {
       <SubNav hint="鸟瞰式大纲：以卷与章为单位查看进度" />
 
       <ScrollArea className="flex-1 min-h-0">
-        <div className="bg-panel rounded-xl shadow-sm p-5 mb-2 flex items-center justify-between">
-          <div>
+        <div className="bg-panel rounded-xl shadow-sm p-5 mb-2 flex items-center justify-between gap-4 flex-wrap">
+          <div className="min-w-0">
             {/* 卷数可以是 1 也可以是 7，写死"三幕"只在恰好三卷时才成立 */}
             <h1 className="text-[15px] font-semibold">全书结构总览</h1>
             <p className="text-[12px] text-text-mute mt-0.5">
@@ -179,8 +179,8 @@ function OutlineInner() {
               {totalChapters > 0 && ` · 完成度 ${Math.round((totalDone / totalChapters) * 100)}%`}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-0.5 p-0.5 bg-bg rounded-md">
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <div className="flex items-center gap-0.5 p-0.5 bg-bg rounded-md shrink-0">
               {(
                 [
                   { key: "chapter", label: "章视图" },
@@ -194,7 +194,7 @@ function OutlineInner() {
                   <button
                     key={v.key}
                     onClick={() => switchView(v.key)}
-                    className={`px-3 h-7 text-[12px] rounded transition-colors ${
+                    className={`px-3 h-7 text-[12px] rounded transition-colors whitespace-nowrap shrink-0 ${
                       active
                         ? "bg-panel text-brand font-medium shadow-sm ring-1 ring-brand/30"
                         : "text-text-soft hover:text-text"
@@ -208,14 +208,14 @@ function OutlineInner() {
             {workId && (
               <button
                 onClick={() => openTool("outline_gen", workId)}
-                className="text-[12px] px-3 py-1.5 border border-brand/40 text-brand hover:bg-brand-soft rounded-md"
+                className="text-[12px] px-3 py-1.5 border border-brand/40 text-brand hover:bg-brand-soft rounded-md whitespace-nowrap shrink-0"
               >
                 AI 规划后续章节
               </button>
             )}
             <button
               onClick={() => setCreatingVolume(true)}
-              className="text-[12px] px-3 py-1.5 bg-brand text-white hover:bg-brand-strong rounded-md flex items-center gap-1"
+              className="text-[12px] px-3 py-1.5 bg-brand text-white hover:bg-brand-strong rounded-md flex items-center gap-1 whitespace-nowrap shrink-0"
             >
               <IconPlus width={12} height={12} />
               新建卷

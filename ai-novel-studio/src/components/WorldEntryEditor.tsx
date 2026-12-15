@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { apiWorldEntries, type WorldEntrySummary } from "@/lib/api";
 import { DiscardConfirm } from "@/components/ui/discard-confirm";
+import { Checkbox } from "@/components/ui/checkbox";
 import { formatApiError } from "@/lib/format-error";
 import { WORLD_CATEGORY_META, WORLD_CATEGORY_ORDER } from "@/lib/format";
 import type { CreateWorldEntryInput, WorldCategory } from "@ai-novel/shared";
@@ -352,24 +353,21 @@ export function WorldEntryEditorDialog({
           {(
             <div className="space-y-2">
               <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={form.pinned}
-                  onChange={(e) => update("pinned", e.target.checked)}
+                  onChange={(checked) => update("pinned", checked)}
                   disabled={submitting}
-                  className="h-4 w-4 accent-brand"
                 />
                 <span className="text-[12.5px] text-text-soft">
                   置顶（AI 上下文优先注入此条目）
                 </span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={form.forbidden}
-                  onChange={(e) => update("forbidden", e.target.checked)}
+                  onChange={(checked) => update("forbidden", checked)}
                   disabled={submitting}
-                  className="h-4 w-4 accent-[#ef4444]"
+                  tone="danger"
                 />
                 <span className="text-[12.5px] text-text-soft">
                   禁忌（红色标识；写作页右栏「禁忌」分组可快速翻阅）

@@ -346,7 +346,7 @@ export default function WorldviewPage() {
             <div className="flex items-center gap-1.5 flex-wrap">
               <button
                 onClick={() => setCategory(ALL)}
-                className={`px-2.5 h-7 rounded-full text-[11.5px] flex items-center gap-1 transition-colors ${
+                className={`px-2.5 h-7 rounded-full text-[11.5px] flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
                   category === ALL
                     ? "bg-brand text-white"
                     : "bg-bg text-text-soft hover:bg-border"
@@ -369,7 +369,7 @@ export default function WorldviewPage() {
                   <button
                     key={cat}
                     onClick={() => setCategory(cat)}
-                    className={`px-2.5 h-7 rounded-full text-[11.5px] flex items-center gap-1 transition-colors ${
+                    className={`px-2.5 h-7 rounded-full text-[11.5px] flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
                       active
                         ? "bg-brand text-white"
                         : `${meta.color} hover:opacity-80`
@@ -384,45 +384,46 @@ export default function WorldviewPage() {
                   </button>
                 );
               })}
-              <span className="w-px h-4 bg-border-soft mx-1" />
-              <button
-                onClick={() =>
-                  setFlag((f) => (f === "pinned" ? "none" : "pinned"))
-                }
-                className={`px-2.5 h-7 rounded-full text-[11.5px] flex items-center gap-1 transition-colors ${
-                  flag === "pinned"
-                    ? "bg-amber-500 text-white"
-                    : "bg-bg text-text-soft hover:bg-border"
-                }`}
-              >
-                ★ 仅置顶
-                <span
-                  className={`text-[10px] ${
-                    flag === "pinned" ? "opacity-80" : "text-text-mute"
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  onClick={() =>
+                    setFlag((f) => (f === "pinned" ? "none" : "pinned"))
+                  }
+                  className={`px-2.5 h-7 rounded-full text-[11.5px] flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                    flag === "pinned"
+                      ? "bg-amber-500 text-white"
+                      : "bg-bg text-text-soft hover:bg-border"
                   }`}
                 >
-                  {stats.pinned}
-                </span>
-              </button>
-              <button
-                onClick={() =>
-                  setFlag((f) => (f === "forbidden" ? "none" : "forbidden"))
-                }
-                className={`px-2.5 h-7 rounded-full text-[11.5px] flex items-center gap-1 transition-colors ${
-                  flag === "forbidden"
-                    ? "bg-danger text-white"
-                    : "bg-bg text-text-soft hover:bg-border"
-                }`}
-              >
-                禁忌
-                <span
-                  className={`text-[10px] ${
-                    flag === "forbidden" ? "opacity-80" : "text-text-mute"
+                  ★ 仅置顶
+                  <span
+                    className={`text-[10px] ${
+                      flag === "pinned" ? "opacity-80" : "text-text-mute"
+                    }`}
+                  >
+                    {stats.pinned}
+                  </span>
+                </button>
+                <button
+                  onClick={() =>
+                    setFlag((f) => (f === "forbidden" ? "none" : "forbidden"))
+                  }
+                  className={`px-2.5 h-7 rounded-full text-[11.5px] flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
+                    flag === "forbidden"
+                      ? "bg-danger text-white"
+                      : "bg-bg text-text-soft hover:bg-border"
                   }`}
                 >
-                  {stats.forbidden}
-                </span>
-              </button>
+                  禁忌
+                  <span
+                    className={`text-[10px] ${
+                      flag === "forbidden" ? "opacity-80" : "text-text-mute"
+                    }`}
+                  >
+                    {stats.forbidden}
+                  </span>
+                </button>
+              </div>
             </div>
           </header>
           {category === "history" && filtered.length > 0 && (
@@ -611,20 +612,23 @@ function EntryCard({
         >
           {meta.name}
         </span>
-        <div className="flex-1 min-w-0">
-          <div className="text-[13px] font-semibold text-text truncate">
+        <div className="flex-1 min-w-0 flex items-center gap-1.5">
+          <span
+            className="text-[13px] font-semibold text-text truncate"
+            title={item.title}
+          >
             {item.title}
-            {item.forbidden && (
-              <span className="ml-1.5 px-1.5 h-[16px] inline-flex items-center rounded text-[10px] bg-danger/10 text-danger align-[1px]">
-                禁忌
-              </span>
-            )}
-            {item.pinned && (
-              <span className="ml-1.5 text-[10.5px] text-amber-500">
-                ★ 置顶
-              </span>
-            )}
-          </div>
+          </span>
+          {item.forbidden && (
+            <span className="px-1.5 h-[16px] inline-flex items-center rounded text-[10px] bg-danger/10 text-danger whitespace-nowrap shrink-0">
+              禁忌
+            </span>
+          )}
+          {item.pinned && (
+            <span className="text-[10.5px] text-amber-500 whitespace-nowrap shrink-0">
+              ★ 置顶
+            </span>
+          )}
         </div>
         <button
           onClick={(e) => {

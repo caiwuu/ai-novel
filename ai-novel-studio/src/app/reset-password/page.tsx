@@ -5,6 +5,7 @@ import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { apiAuth } from "@/lib/api";
 import { formatApiError } from "@/lib/format-error";
+import { Checkbox } from "@/components/ui/checkbox";
 
 /**
  * 邮件里的重置链接落地页：/reset-password?token=…
@@ -78,8 +79,8 @@ function ResetPasswordInner() {
               autoComplete="new-password"
               className={input}
             />
-            <label className="flex items-center gap-2 text-[12px] text-text-soft select-none">
-              <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
+            <label className="flex items-center gap-2 text-[12px] text-text-soft select-none cursor-pointer">
+              <Checkbox checked={show} onChange={setShow} size="sm" />
               显示密码
             </label>
             {error && <div className="text-[12px] text-danger">{error}</div>}

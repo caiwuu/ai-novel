@@ -296,7 +296,7 @@ export const SuggestScenesSchema = z.object({
         anchorText: z.string().min(6).max(40),
       }),
     )
-    .min(2)
+    .min(1)
     .max(8),
 });
 export type SuggestScenesParsed = z.infer<typeof SuggestScenesSchema>;
@@ -308,7 +308,7 @@ const suggestScenesJsonSchema = {
   properties: {
     scenes: {
       type: "array",
-      minItems: 2,
+      minItems: 1,
       maxItems: 8,
       items: {
         type: "object",
@@ -351,7 +351,8 @@ export const suggestScenesBuilder: PromptBuilder<ChapterPromptContext> = {
 仅返回 JSON。`;
 
     const user = `《${ctx.workTitle}》第${ctx.chapter.number}章 · ${ctx.chapter.title}
-本章目标：${ctx.chapter.goal || "（未设）"}
+
+【重要】只对下方「本章正文」中**已经写出来**的内容分场，不要编造正文里没有出现的后续情节；每一场的 anchorText 必须逐字取自下方正文。
 
 本章正文：
 ${ctx.chapter.plainText}

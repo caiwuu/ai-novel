@@ -362,7 +362,7 @@ function ContinueCard({
           继续写作
         </span>
         <span className="text-[12px] text-text-mute">
-          本章 {formatWords(item.wordCount)} 字 · {relativeTime(item.updatedAt)}编辑
+          本章 {formatWords(item.wordCount)} 字 · {relativeTime(item.updatedAt)} 编辑
         </span>
       </div>
     </Link>
@@ -394,15 +394,15 @@ function WorksTable({
   onDeleted: (workId: string) => void;
 }) {
   return (
-    <table className="w-full text-[12.5px]">
+    <table className="w-full table-fixed text-[12.5px]">
       <thead className="text-[11.5px] text-text-mute">
         <tr>
-          <th className="text-left font-medium px-5 py-2.5 w-[28%]">小说名</th>
-          <th className="text-left font-medium px-3 py-2.5">类型</th>
-          <th className="text-left font-medium px-3 py-2.5">字数</th>
-          <th className="text-left font-medium px-3 py-2.5 w-[18%]">进度</th>
-          <th className="text-left font-medium px-3 py-2.5">上次编辑</th>
-          <th className="text-right font-medium px-5 py-2.5">操作</th>
+          <th className="text-left font-medium px-5 py-2.5 w-[28%] whitespace-nowrap">小说名</th>
+          <th className="text-left font-medium px-3 py-2.5 whitespace-nowrap">类型</th>
+          <th className="text-left font-medium px-3 py-2.5 w-[96px] whitespace-nowrap">字数</th>
+          <th className="text-left font-medium px-3 py-2.5 w-[18%] whitespace-nowrap">进度</th>
+          <th className="text-left font-medium px-3 py-2.5 w-[108px] whitespace-nowrap">上次编辑</th>
+          <th className="text-right font-medium px-5 py-2.5 w-[144px] whitespace-nowrap">操作</th>
         </tr>
       </thead>
       <tbody>
@@ -414,23 +414,23 @@ function WorksTable({
               className="border-t border-border-soft hover:bg-bg/60 transition-colors"
             >
               <td className="px-5 py-3">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                   <WorkCover
                     color={w.coverColor}
                     icon={w.coverIcon}
                     size="sm"
-                    className="!w-8 !h-8 !rounded-lg"
+                    className="!w-8 !h-8 !rounded-lg shrink-0"
                   />
                   <span className="font-medium text-text truncate">
                     {w.title}
                   </span>
                 </div>
               </td>
-              <td className="px-3 py-3 text-text-soft truncate">
+              <td className="px-3 py-3 text-text-soft truncate" title={w.tags.join(" · ")}>
                 {w.tags.length ? w.tags.join(" · ") : "—"}
               </td>
               <td
-                className="px-3 py-3 text-text-soft"
+                className="px-3 py-3 text-text-soft whitespace-nowrap tabular-nums"
                 title={`${w.words.toLocaleString()} 字`}
               >
                 {formatWords(w.words)}
@@ -449,7 +449,7 @@ function WorksTable({
                 </div>
               </td>
               <td
-                className="px-3 py-3 text-text-soft"
+                className="px-3 py-3 text-text-soft whitespace-nowrap"
                 title={absoluteTime(w.lastEditAt)}
               >
                 {relativeTime(w.lastEditAt)}
@@ -458,7 +458,7 @@ function WorksTable({
                 <div className="flex items-center justify-end gap-1.5">
                   <Link
                     href={`/write?work=${w.id}`}
-                    className="flex items-center gap-1 px-2.5 h-7 rounded-md text-brand bg-brand-soft hover:bg-brand hover:text-white text-[12px] font-medium transition-colors"
+                    className="flex items-center gap-1 px-2.5 h-7 rounded-md text-brand bg-brand-soft hover:bg-brand hover:text-white text-[12px] font-medium transition-colors whitespace-nowrap shrink-0"
                   >
                     <IconEdit width={12} height={12} />
                     继续创作

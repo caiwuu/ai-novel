@@ -591,10 +591,10 @@ function InspirationCard({
               />
             )}
           </div>
-          <div className="flex items-center gap-1.5 text-[10.5px] text-text-mute mt-0.5">
-            <span>{meta.label}</span>
-            <span>·</span>
-            <span className="truncate">
+          <div className="flex items-center gap-1.5 text-[10.5px] text-text-mute mt-0.5 min-w-0">
+            <span className="whitespace-nowrap shrink-0">{meta.label}</span>
+            <span className="shrink-0">·</span>
+            <span className="min-w-0 truncate">
               {item.workTitle ? item.workTitle : "全局"}
             </span>
             {item.source === "ai" && (

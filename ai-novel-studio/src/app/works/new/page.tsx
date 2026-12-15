@@ -33,6 +33,7 @@ import {
 } from "@/lib/api";
 import { errorCodeOf, formatApiError } from "@/lib/format-error";
 import { isComposingEnter } from "@/lib/ime";
+import { Checkbox } from "@/components/ui/checkbox";
 import type {
   SSEEvent,
   AITaskType,
@@ -1663,7 +1664,11 @@ function Step2({
         <div>
           <h1 className="text-[28px] font-semibold tracking-tight">核心设定</h1>
           <p className="text-[13px] text-text-soft mt-2">
-            构建角色驱动的张力模型，至少完成 3 项即可继续
+            构建角色驱动的张力模型，
+            <span className="font-medium text-text">
+              已填 {fields.filter((f) => state[f.key].trim().length > 0).length} / 5 项
+            </span>
+            （至少完成 3 项即可继续）
           </p>
         </div>
         <button
@@ -1690,7 +1695,7 @@ function Step2({
         </p>
       )}
 
-      <div className="mt-7 grid grid-cols-2 gap-4">
+      <div className="mt-7 grid grid-cols-2 gap-4 pb-12">
         {fields.map((f) => {
           const len = state[f.key].length;
           const filled = state[f.key].trim().length > 0;
@@ -1933,7 +1938,7 @@ function Step4({
         基于你已经填写的信息，AI 会为你生成首章梗概、初始世界规则与第一批角色卡。
       </p>
 
-      <div className="mt-7 grid grid-cols-2 gap-4">
+      <div className="mt-7 grid grid-cols-2 gap-4 pb-12">
         {/* 输入摘要 */}
         <div className="p-5 rounded-xl border border-border bg-panel">
           <div className="text-[13px] font-semibold mb-4">已收集的信息</div>
@@ -2412,12 +2417,12 @@ function PickRow({
         checked ? "border-brand/30 bg-brand-50/30" : "border-border bg-bg"
       } ${disabled ? "opacity-60 cursor-not-allowed" : ""}`}
     >
-      <input
-        type="checkbox"
+      <Checkbox
         checked={checked}
         disabled={disabled}
+        size="sm"
         onChange={onToggle}
-        className="mt-0.5 w-3.5 h-3.5 accent-[#6c5ce7] shrink-0"
+        className="mt-0.5"
       />
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5">
