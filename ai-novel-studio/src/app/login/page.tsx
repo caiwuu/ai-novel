@@ -11,7 +11,6 @@ import {
   IconArrowRight,
   IconGoogle,
   IconGithub,
-  IconWechat,
   IconFeather,
   IconSparkle,
   IconCheck,
@@ -767,7 +766,6 @@ function OAuthSection() {
   const next = safeNext(searchParams?.get("next"));
   // 整页跳转有几百毫秒空窗，不给反馈用户会以为按钮没响应而连点
   const [pending, setPending] = useState<"google" | "github" | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   /**
    * 直跳后端 /api/v1/auth/oauth/:provider，让它 302 到 provider 授权页。
@@ -796,7 +794,7 @@ function OAuthSection() {
         <span className="flex-1 h-px bg-border" />
       </div>
 
-      <div className="mt-4 grid grid-cols-3 gap-2.5">
+      <div className="mt-4 grid grid-cols-2 gap-2.5">
         <OAuthButton
           icon={<IconGoogle width={16} height={16} />}
           label={pending === "google" ? "跳转中…" : "Google"}
@@ -809,18 +807,7 @@ function OAuthSection() {
           disabled={pending !== null}
           onClick={() => startOAuth("github")}
         />
-        <OAuthButton
-          icon={<IconWechat width={16} height={16} />}
-          label="微信"
-          disabled={pending !== null}
-          onClick={() => setNotice("微信登录将在 ICP 备案后开放～")}
-        />
       </div>
-      {notice && (
-        <div className="mt-3 px-3 py-2 rounded-lg bg-bg border border-border text-[12px] text-text-soft text-center">
-          {notice}
-        </div>
-      )}
     </div>
   );
 }
