@@ -6,7 +6,7 @@ ai-novel-studio/.next
 **/.env
 **/.env.local
 .git
-data
+/data
 *.log
 UI
 讨论.md
