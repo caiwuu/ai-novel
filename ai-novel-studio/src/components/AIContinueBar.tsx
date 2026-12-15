@@ -14,10 +14,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { Editor as TiptapEditor } from "@tiptap/react";
 import {
-  IconRefresh,
-  IconLightning,
-  IconQuote,
-  IconExpand,
+  IconPenLine,
+  IconZap,
+  IconChat,
+  IconThought,
+  IconToEnd,
 } from "./icons";
 import { useEditorAITask } from "@/lib/hooks/useEditorAITask";
 import { createStreamingInserter } from "@/lib/streaming-insert";
@@ -46,31 +47,31 @@ const BUTTONS: Array<{
     type: "continue_paragraph",
     label: "续写一段",
     hint: "通用续写，推进剧情或情绪",
-    icon: <IconRefresh width={13} height={13} />,
+    icon: <IconPenLine width={13} height={13} />,
   },
   {
     type: "continue_dialog",
     label: "对话",
     hint: "让在场角色你来我往说几轮",
-    icon: <IconQuote width={13} height={13} />,
+    icon: <IconChat width={13} height={13} />,
   },
   {
     type: "continue_action",
     label: "动作",
     hint: "节奏快短句多的动作 / 战斗",
-    icon: <IconLightning width={13} height={13} />,
+    icon: <IconZap width={13} height={13} />,
   },
   {
     type: "continue_psych",
     label: "心理",
     hint: "POV 角色的内心判断与决断",
-    icon: <span className="text-[11px]">心</span>,
+    icon: <IconThought width={13} height={13} />,
   },
   {
     type: "continue_to_end",
     label: "写到章末",
     hint: "把本章合理收尾，并留钩子",
-    icon: <IconExpand width={13} height={13} />,
+    icon: <IconToEnd width={13} height={13} />,
   },
 ];
 

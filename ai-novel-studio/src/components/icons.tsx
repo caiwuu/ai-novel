@@ -473,3 +473,36 @@ export const IconInfo = (props: React.SVGProps<SVGSVGElement>) => (
 export const IconPackage = (props: React.SVGProps<SVGSVGElement>) => (
   <svg {...props} xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73zm1 .27V12"/><path d="M3.29 7L12 12l8.71-5M7.5 4.27l9 5.15"/></g></svg>
 );
+
+// ---- AI 续写条：同一套线性图标（之前混着实心闪电、引号和一个汉字「心」） ----
+export const IconPenLine = (p: IconProps) => (
+  <svg {...base} {...p}>
+    <path d="M12 20h9" />
+    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+  </svg>
+);
+export const IconChat = (p: IconProps) => (
+  <svg {...base} {...p}>
+    <path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2Z" />
+    <path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1" />
+  </svg>
+);
+export const IconZap = (p: IconProps) => (
+  <svg {...base} {...p}>
+    <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z" />
+  </svg>
+);
+export const IconThought = (p: IconProps) => (
+  <svg {...base} {...p}>
+    <path d="M17.5 15H9a5 5 0 1 1 4.6-7h1.4a3.5 3.5 0 1 1 2.5 7Z" />
+    <circle cx="6.5" cy="18.5" r="1.3" />
+    <circle cx="3.5" cy="21.5" r="0.8" />
+  </svg>
+);
+export const IconToEnd = (p: IconProps) => (
+  <svg {...base} {...p}>
+    <path d="M12 3v13" />
+    <path d="m6 10 6 6 6-6" />
+    <path d="M5 21h14" />
+  </svg>
+);
