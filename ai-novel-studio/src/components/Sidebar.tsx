@@ -48,7 +48,7 @@ interface Props {
     chapters: number;
   };
   onChapterSelect: (id: string) => void;
-  onCreateChapter?: () => void;
+  onCreateChapter?: (volumeId?: string) => void;
   creatingChapter?: boolean;
   /** 失败时抛出，由本组件的确认弹窗内联展示（弹窗保持打开） */
   onDeleteChapter?: (id: string) => Promise<void> | void;
@@ -81,6 +81,8 @@ export function Sidebar({
   onMoveChapter,
 }: Props) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  /** 选中某个卷时，顶部「新建章节」会直接建在该卷下面（支持空卷直接建章） */
+  const [selectedVolumeId, setSelectedVolumeId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{
     id: string;
     title: string;
@@ -149,8 +151,13 @@ export function Sidebar({
     <aside className="w-[230px] bg-panel rounded-xl shadow-sm flex flex-col shrink-0 overflow-hidden">
       <div className="p-3 flex items-center gap-2">
         <button
-          onClick={onCreateChapter}
+          onClick={() => onCreateChapter?.(selectedVolumeId ?? undefined)}
           disabled={creatingChapter}
+          title={
+            selectedVolumeId
+              ? `将在「${volumes.find((v) => v.id === selectedVolumeId)?.title ?? "当前卷"}」下新建章节`
+              : "在当前章节所在卷新建章节"
+          }
           className="flex-1 flex items-center justify-center gap-1.5 h-9 rounded-lg bg-brand hover:bg-brand-strong text-white text-[13px] font-medium transition-colors disabled:opacity-60"
         >
           <IconPlus width={14} height={14} />
@@ -175,32 +182,41 @@ export function Sidebar({
         )}
         {volumes.map((vol) => {
           const open = expanded[vol.id];
-          const showVolumeMenu = !!(onEditVolume || onDeleteVolume);
+          const isSelectedVol = selectedVolumeId === vol.id;
+          const showVolumeMenu = !!(onCreateChapter || onEditVolume || onDeleteVolume);
           return (
             <div key={vol.id} className="mb-1">
               <div
                 role="button"
                 tabIndex={0}
-                onClick={() => toggle(vol.id)}
+                onClick={() => {
+                  setSelectedVolumeId(vol.id);
+                  toggle(vol.id);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
+                    setSelectedVolumeId(vol.id);
                     toggle(vol.id);
                   }
                 }}
-                className="group w-full flex items-center gap-1 px-2 py-1.5 text-[13px] font-medium text-text hover:bg-bg rounded-md cursor-pointer"
+                className={`group w-full flex items-center gap-1 px-2 py-1.5 text-[13px] font-medium rounded-md cursor-pointer transition-colors ${
+                  isSelectedVol
+                    ? "bg-brand-soft/60 text-brand"
+                    : "text-text hover:bg-bg"
+                }`}
               >
                 {open ? (
                   <IconChevronDown
                     width={14}
                     height={14}
-                    className="text-text-mute shrink-0"
+                    className={isSelectedVol ? "text-brand shrink-0" : "text-text-mute shrink-0"}
                   />
                 ) : (
                   <IconChevronRight
                     width={14}
                     height={14}
-                    className="text-text-mute shrink-0"
+                    className={isSelectedVol ? "text-brand shrink-0" : "text-text-mute shrink-0"}
                   />
                 )}
                 <span className="flex-1 text-left truncate">{vol.title}</span>
@@ -214,6 +230,15 @@ export function Sidebar({
                 </span>
                 {showVolumeMenu && (
                   <VolumeMenuButton
+                    onCreateChapter={
+                      onCreateChapter
+                        ? () => {
+                            setSelectedVolumeId(vol.id);
+                            setExpanded((s) => ({ ...s, [vol.id]: true }));
+                            onCreateChapter(vol.id);
+                          }
+                        : undefined
+                    }
                     onEdit={
                       onEditVolume ? () => onEditVolume(vol.id) : undefined
                     }
@@ -225,6 +250,20 @@ export function Sidebar({
                   />
                 )}
               </div>
+              {open && vol.chapters.length === 0 && onCreateChapter && (
+                <button
+                  type="button"
+                  disabled={creatingChapter}
+                  onClick={() => {
+                    setSelectedVolumeId(vol.id);
+                    onCreateChapter(vol.id);
+                  }}
+                  className="ml-7 mt-1 mb-1 w-[calc(100%-1.75rem)] flex items-center justify-center gap-1 h-7 rounded-md border border-dashed border-border text-[11.5px] text-text-mute hover:text-brand hover:border-brand/50 hover:bg-brand-soft/30 transition-colors disabled:opacity-50"
+                >
+                  <IconPlus width={11} height={11} />
+                  在此卷新建章节
+                </button>
+              )}
               {open &&
                 vol.chapters.map((ch, ci) => {
                   const active = ch.id === activeChapterId;
@@ -233,10 +272,14 @@ export function Sidebar({
                       key={ch.id}
                       role="button"
                       tabIndex={0}
-                      onClick={() => onChapterSelect(ch.id)}
+                      onClick={() => {
+                        setSelectedVolumeId(null);
+                        onChapterSelect(ch.id);
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
+                          setSelectedVolumeId(null);
                           onChapterSelect(ch.id);
                         }
                       }}
@@ -453,9 +496,11 @@ export function Sidebar({
 }
 
 function VolumeMenuButton({
+  onCreateChapter,
   onEdit,
   onDelete,
 }: {
+  onCreateChapter?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
 }) {
@@ -479,6 +524,19 @@ function VolumeMenuButton({
       </button>
       {open && (
         <span className="absolute right-0 top-6 z-20 w-28 bg-panel border border-border rounded-md shadow-lg py-1 text-[12.5px] block">
+          {onCreateChapter && (
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                setOpen(false);
+                onCreateChapter();
+              }}
+              className="w-full text-left px-3 py-1.5 text-brand hover:bg-brand-soft/50 font-medium"
+            >
+              新建章节
+            </button>
+          )}
           {onEdit && (
             <button
               type="button"

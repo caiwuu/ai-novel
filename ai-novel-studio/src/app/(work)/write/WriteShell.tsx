@@ -692,37 +692,45 @@ export function WriteShell() {
     [activeChapterId, flushPending, syncChapterParam],
   );
 
-  // ---- 6) 新建章节
-  const handleCreateChapter = useCallback(async () => {
-    if (!workId || creatingChapter) return;
-    setCreatingChapter(true);
-    try {
-      // 建完就切章，等于换了写入目标：先把当前章没落库的正文写完
-      await flushPending();
-      const anchor =
-        chaptersRef.current.find((c) => c.id === activeChapterId) ?? null;
-      // 不带 volumeId 时后端一律落到 order 最小的卷。多卷作品里正写着卷三，
-      // 新章却凭空出现在卷一（还可能是折叠的），所以显式跟随当前位置
-      const created = await apiChapters.create(
-        workId,
-        anchor ? { volumeId: anchor.volumeId, insertAfter: anchor.id } : {},
-      );
-      setChapters((rows) => {
-        const idx = anchor ? rows.findIndex((r) => r.id === anchor.id) : -1;
-        if (idx < 0) return [...rows, created];
-        return [...rows.slice(0, idx + 1), created, ...rows.slice(idx + 1)];
-      });
-      setActiveChapterId(created.id);
-      syncChapterParam(created.id);
-    } catch (e) {
-      setNotice({
-        kind: "error",
-        text: `新建章节失败：${formatApiError(e, { fallback: "请稍后重试" })}`,
-      });
-    } finally {
-      setCreatingChapter(false);
-    }
-  }, [workId, creatingChapter, activeChapterId, flushPending, syncChapterParam]);
+  // ---- 6) 新建章节（支持指定目标卷，如空卷直接建章）
+  const handleCreateChapter = useCallback(
+    async (targetVolumeId?: string) => {
+      if (!workId || creatingChapter) return;
+      setCreatingChapter(true);
+      try {
+        // 建完就切章，等于换了写入目标：先把当前章没落库的正文写完
+        await flushPending();
+        const anchor =
+          chaptersRef.current.find((c) => c.id === activeChapterId) ?? null;
+        // 显式指定了卷（例如选中了空卷或点卷菜单里的「新建章节」）就落到该卷末尾；
+        // 否则跟随当前活动章所在卷并插在其后
+        const payload = targetVolumeId
+          ? { volumeId: targetVolumeId }
+          : anchor
+            ? { volumeId: anchor.volumeId, insertAfter: anchor.id }
+            : {};
+        const created = await apiChapters.create(workId, payload);
+        setChapters((rows) => {
+          if (targetVolumeId) {
+            return [...rows, created];
+          }
+          const idx = anchor ? rows.findIndex((r) => r.id === anchor.id) : -1;
+          if (idx < 0) return [...rows, created];
+          return [...rows.slice(0, idx + 1), created, ...rows.slice(idx + 1)];
+        });
+        setActiveChapterId(created.id);
+        syncChapterParam(created.id);
+      } catch (e) {
+        setNotice({
+          kind: "error",
+          text: `新建章节失败：${formatApiError(e, { fallback: "请稍后重试" })}`,
+        });
+      } finally {
+        setCreatingChapter(false);
+      }
+    },
+    [workId, creatingChapter, activeChapterId, flushPending, syncChapterParam],
+  );
 
   // ---- 6.5) 卷 CRUD: 拉一遍最新数据(章节会因删卷迁动)
   const reloadVolumesAndChapters = useCallback(async () => {
