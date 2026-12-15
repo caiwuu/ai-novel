@@ -61,7 +61,16 @@ export function RevisionsDialog({
   const load = useCallback(async () => {
     setError(null);
     try {
-      setItems(await apiRevisions.list(chapterId));
+      const list = await apiRevisions.list(chapterId);
+      setItems(list);
+      // 打开就直接看最近一版：右边空着让人再点一下，只有一个版本时尤其多余
+      if (list[0]) {
+        setPreviewingId((cur) => cur ?? list[0].id);
+        apiRevisions
+          .detail(list[0].id)
+          .then((d) => setPreview((cur) => cur ?? d))
+          .catch(() => {});
+      }
     } catch (e) {
       setError(formatApiError(e, { fallback: "版本列表加载失败" }));
     }

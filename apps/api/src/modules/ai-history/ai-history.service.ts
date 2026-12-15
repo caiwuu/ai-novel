@@ -9,6 +9,7 @@ import {
   isParentType,
 } from "./parent-task-types";
 import {
+  type AITaskType,
   ERROR_CODES,
   type AITaskHistoryDetail,
   type AITaskHistoryItem,
@@ -54,6 +55,8 @@ const TASK_TYPE_TITLE_MAP: Record<string, string> = {
   chapter_summary: "生成章节梗概",
   chapter_digest: "生成章节摘要",
   extract_hooks: "提取本章伏笔",
+  suggest_scenes: "AI 建议分场",
+  timeline_check: "时间线检查",
   // work analysis
   core_check: "故事内核体检",
   consistency_full: "一致性全检",
@@ -69,7 +72,14 @@ const TASK_TYPE_TITLE_MAP: Record<string, string> = {
   onboard_character_seed: "生成角色卡",
   onboard_three_act: "生成三幕结构",
   onboard_seed_all: "AI 生成创建引导",
-};
+  // tools
+  tool_inspire_seeds: "灵感生成器",
+  tool_outline_gen: "大纲生成器",
+  tool_world_batch: "设定生成器",
+  tool_character_batch: "角色生成器",
+  tool_core_suggest: "AI 起草故事内核",
+  // 每个 AITaskType 都要有中文名：之前新加的类型漏了，历史页直接显示 tool_inspire_seeds
+} satisfies Record<AITaskType, string>;
 
 const HIDDEN_KEY = (userId: string) => `ai:history:hidden:${userId}`;
 const HIDDEN_TTL_SEC = 90 * 24 * 3600;

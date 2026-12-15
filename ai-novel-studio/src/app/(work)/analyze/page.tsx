@@ -984,8 +984,8 @@ function ConflictHeatmap({
         {sorted.map((c) => (
           <button
             key={c.id}
-            title={`第${c.number}章 ${c.title} · 冲突 ${c.conflictScore ?? "未体检"}`}
-            aria-label={`第${c.number}章 ${c.title}，冲突强度 ${c.conflictScore ?? "未体检"}，打开这一章`}
+            title={`${chapterLabel(c.number, c.title)} · 冲突 ${c.conflictScore ?? "未体检"}`}
+            aria-label={`${chapterLabel(c.number, c.title)}，冲突强度 ${c.conflictScore ?? "未体检"}，打开这一章`}
             onClick={() => router.push(`/write?work=${workId}&chapter=${c.id}`)}
             className={`aspect-square rounded ${colorOf(c.conflictScore)} border border-border-soft hover:ring-2 hover:ring-brand transition-shadow`}
           />
@@ -1087,7 +1087,7 @@ function ExcitementScatter({
           className="cursor-pointer hover:opacity-100"
           onClick={() => router.push(`/write?work=${workId}&chapter=${c.id}`)}
         >
-          <title>{`第${c.number}章 ${c.title} · 爽点 ${c.excitementCount} 次`}</title>
+          <title>{`${chapterLabel(c.number, c.title)} · 爽点 ${c.excitementCount} 次`}</title>
         </circle>
       ))}
     </svg>

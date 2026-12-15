@@ -1166,17 +1166,18 @@ export function WriteShell() {
           docEpoch={docEpoch}
           focusMode={focusMode}
           onToggleFocusMode={toggleFocusMode}
+          statusSlot={
+            // 续写条并进编辑器底部状态栏：少占一整行，正文区更高。专注模式下不显示
+            workId && activeChapterId ? (
+              <AIContinueBar
+                workId={workId}
+                chapterId={activeChapterId}
+                editor={tiptap}
+                compact
+              />
+            ) : null
+          }
         />
-        {/* 专注模式的语义是"只剩正文"，右栏已经隐藏了，续写条留着就自相矛盾 */}
-        {!focusMode && workId && activeChapterId && (
-          <div className="bg-panel rounded-xl shadow-md py-2.5">
-            <AIContinueBar
-              workId={workId}
-              chapterId={activeChapterId}
-              editor={tiptap}
-            />
-          </div>
-        )}
       </div>
       {!focusMode && (
         <RightPanel

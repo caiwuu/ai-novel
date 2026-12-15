@@ -700,6 +700,10 @@ export function NotificationMenu() {
     }
     if (n.link) {
       // 后端返的 link 当前形如 "/api/v1/exports/:id/download" 或前端路由
+      if (exportLinkExpired(n)) {
+        setError("这个导出文件的下载链接已过期，请在顶栏「导出」里重新导出");
+        return;
+      }
       if (n.link.startsWith("/api/v1/")) {
         const a = document.createElement("a");
         a.href = apiHref(n.link);
@@ -818,7 +822,9 @@ export function NotificationMenu() {
                       </div>
                       {n.summary && (
                         <p className="text-[11.5px] text-text-soft line-clamp-2 leading-relaxed">
-                          {n.summary}
+                          {exportLinkExpired(n)
+                            ? n.summary.replace(/链接\s*\d+\s*分钟内有效/, "下载链接已过期")
+                            : n.summary}
                         </p>
                       )}
                     </div>
@@ -2266,4 +2272,14 @@ function UserMenuItem({
       {hint && <span className="text-[11px] text-text-mute">{hint}</span>}
     </button>
   );
+}
+
+/**
+ * 导出文件只保留 30 分钟。几个月前的「导出完成」通知还写着「链接 30 分钟内有效」，
+ * 点了去下载一个早已清理的文件——这里按通知时间判断，过期就如实说、不再去下载。
+ */
+const EXPORT_LINK_TTL_MS = 30 * 60 * 1000;
+function exportLinkExpired(n: { link: string | null; createdAt: string }): boolean {
+  if (!n.link || !/\/exports\/[^/]+\/download/.test(n.link)) return false;
+  return Date.now() - new Date(n.createdAt).getTime() > EXPORT_LINK_TTL_MS;
 }

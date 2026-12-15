@@ -327,6 +327,11 @@ interface EditorProps {
   focusMode?: boolean;
   /** 切换专注模式 */
   onToggleFocusMode?: () => void;
+  /**
+   * 放进底部状态栏中间的内容（写作页放 AI 续写条）。
+   * 之前续写条是编辑器下面单独一张卡，加上状态栏和 AI 助手一共三行，正文只剩一半高度。
+   */
+  statusSlot?: React.ReactNode;
 }
 
 const AI_PANEL_LS_KEY = "ai-novel:editor-ai-panel-expanded";
@@ -348,6 +353,7 @@ export function Editor({
   docEpoch,
   focusMode,
   onToggleFocusMode,
+  statusSlot,
 }: EditorProps) {
   const [activeAITab, setActiveAITab] = useState<AITab>("suggest");
   const [stuckOpen, setStuckOpen] = useState(false);
@@ -1103,8 +1109,8 @@ export function Editor({
         </div>
       )}
 
-      {/* AI 助手区（同卡内分隔） */}
-      <div className="border-t border-border-soft">
+      {/* AI 助手区（同卡内分隔）；专注模式只留正文 */}
+      <div className={`border-t border-border-soft ${focusMode ? "hidden" : ""}`}>
           {/* 行 1：助手 tabs + hint 输入框 + accent 主按钮 + 展开箭头（折叠态全部一行） */}
           <div className="px-6 pt-3 pb-2 flex items-center gap-2 whitespace-nowrap">
             <span className="flex items-center gap-1 text-[12.5px] font-medium text-text shrink-0">
@@ -1266,7 +1272,7 @@ export function Editor({
         </div>
 
       {/* 底部状态栏（专注模式也保留） */}
-      <div className="px-6 h-10 border-t border-border-soft flex items-center text-[12px] text-text-soft">
+      <div className="px-6 min-h-10 py-1.5 border-t border-border-soft flex items-center gap-y-1 flex-wrap text-[12px] text-text-soft">
         <span>字数: {wordCount.toLocaleString()}</span>
         {typingSpeed > 0 && (
           <>
@@ -1276,8 +1282,11 @@ export function Editor({
         )}
         <span className="mx-3 text-border">|</span>
         <span>{renderSaveLabel(saveState)}</span>
+        {statusSlot && !focusMode && (
+          <div className="ml-4 flex-1 min-w-0 overflow-x-auto [scrollbar-width:none]">{statusSlot}</div>
+        )}
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto pl-2 flex items-center gap-2">
           {!focusMode && (
             <button
               onClick={() => setStuckOpen((v) => !v)}
@@ -1364,31 +1373,31 @@ function renderSaveLabel(s?: SaveState) {
   if (!s || s.kind === "idle")
     return (
       <span className="flex items-center gap-1">
-        自动保存：<span className="text-success">已开启</span>
+        <span className="text-success">自动保存已开启</span>
       </span>
     );
   if (s.kind === "dirty")
     return (
       <span className="flex items-center gap-1">
-        自动保存：<span className="text-text-mute">输入中…</span>
+        <span className="text-text-mute">输入中…</span>
       </span>
     );
   if (s.kind === "saving")
     return (
       <span className="flex items-center gap-1">
-        自动保存：<span className="text-brand">保存中…</span>
+        <span className="text-brand">保存中…</span>
       </span>
     );
   if (s.kind === "saved")
     return (
       <span className="flex items-center gap-1">
-        自动保存：<span className="text-success">已保存</span>
+        <span className="text-success">已保存</span>
       </span>
     );
   if (s.kind === "conflict")
     return (
       <span className="flex items-center gap-1">
-        自动保存：<span className="text-warn">需要解决冲突</span>
+        <span className="text-warn">需要解决冲突</span>
       </span>
     );
   return (

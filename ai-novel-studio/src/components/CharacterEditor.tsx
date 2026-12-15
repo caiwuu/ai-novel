@@ -351,7 +351,7 @@ export function CharacterEditorDialog({
           {/* 欲望 / 缺陷 / 弧光 */}
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
-              <FieldLabel text="主角欲望" count={form.desire.length} max={LIMITS.desire} />
+              <FieldLabel text="想要什么（欲望 / 目标）" count={form.desire.length} max={LIMITS.desire} />
               <textarea
                 value={form.desire}
                 onChange={(e) => update("desire", e.target.value)}
@@ -377,7 +377,7 @@ export function CharacterEditorDialog({
           </div>
 
           <label className="block">
-            <FieldLabel text="角色弧光" count={form.arc.length} max={LIMITS.arc} />
+            <FieldLabel text="成长弧线（从哪里走到哪里）" count={form.arc.length} max={LIMITS.arc} />
             <textarea
               value={form.arc}
               onChange={(e) => update("arc", e.target.value)}

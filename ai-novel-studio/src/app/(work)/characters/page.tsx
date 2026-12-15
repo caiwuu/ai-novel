@@ -10,9 +10,11 @@ import { useToolsHost } from "@/components/tools/ToolsHost";
 import {
   apiCharacters,
   apiIssues,
+  apiRelations,
   apiReports,
   type AnalysisReportDTO,
   type CharacterAppearanceItem,
+  type CharacterRelationDTO,
   type CharacterSummary,
   type ConsistencyIssueDTO,
 } from "@/lib/api";
@@ -454,9 +456,6 @@ function CharacterDetail({
             {c.age != null ? `${c.age} 岁` : "年龄未填"}
             {c.aliases.length > 0 && ` · 又名 ${c.aliases.slice(0, 2).join(" / ")}`}
           </div>
-          <p className="text-[12.5px] text-text-mute mt-2 leading-relaxed">
-            {c.intro ?? "尚未填写人物简介。"}
-          </p>
         </div>
         <div className="flex flex-col gap-1.5 shrink-0">
           <button
@@ -474,32 +473,207 @@ function CharacterDetail({
         </div>
       </div>
 
+      {/* 四个核心字段直接在这里改（失焦 / 停笔 0.8s 自动保存）。
+          之前是只读卡片 + 编辑弹窗，弹窗里 1000 字的简介只给三行高的输入框 */}
       <div className="p-5 grid grid-cols-2 gap-3">
-        <Field label="主角欲望" value={c.desire} />
-        <Field label="内心缺陷" value={c.flaw} />
-        <Field label="角色弧光" value={c.arc} className="col-span-2" />
+        <InlineField
+          key={`intro-${c.id}`}
+          c={c}
+          field="intro"
+          label="人物简介"
+          placeholder="身份、处境、一个具体的反差点"
+          max={1000}
+          className="col-span-2"
+          onSaved={onArcSaved}
+        />
+        <InlineField
+          key={`desire-${c.id}`}
+          c={c}
+          field="desire"
+          label="想要什么（欲望 / 目标）"
+          placeholder="他要什么，为什么非要不可"
+          max={500}
+          onSaved={onArcSaved}
+        />
+        <InlineField
+          key={`flaw-${c.id}`}
+          c={c}
+          field="flaw"
+          label="内心缺陷"
+          placeholder="会让他做错事的弱点；一致性体检靠它判断是否 OOC"
+          max={500}
+          onSaved={onArcSaved}
+        />
+        <InlineField
+          key={`arc-${c.id}`}
+          c={c}
+          field="arc"
+          label="成长弧线（从哪里走到哪里）"
+          placeholder="如：从只信死人 → 学会向活人求助"
+          max={1000}
+          className="col-span-2"
+          onSaved={onArcSaved}
+        />
         {/* key=c.id：切角色时重置卡片里的编辑态 */}
         <CharacterArcCard key={c.id} c={c} workId={workId} onSaved={onArcSaved} />
+        <CharacterRelations key={`rel-${c.id}`} c={c} workId={workId} />
       </div>
     </ScrollArea>
   );
 }
 
-function Field({
+/** 可直接编辑的字段：停笔 0.8s 或失焦即保存，空值存为 null */
+function InlineField({
+  c,
+  field,
   label,
-  value,
+  placeholder,
+  max,
   className = "",
+  onSaved,
 }: {
+  c: CharacterSummary;
+  field: "intro" | "desire" | "flaw" | "arc";
   label: string;
-  value: string | null;
+  placeholder: string;
+  max: number;
   className?: string;
+  onSaved: (c: CharacterSummary) => void;
 }) {
+  const [value, setValue] = useState(c[field] ?? "");
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const savedRef = useRef(c[field] ?? "");
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+
+  // 高度跟内容走，长简介不用在三行小框里滚
+  useEffect(() => {
+    const el = taRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.max(el.scrollHeight, 44)}px`;
+  }, [value]);
+
+  const save = async (v: string) => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+    const next = v.trim();
+    if (next === savedRef.current.trim()) return;
+    setState("saving");
+    try {
+      const updated = await apiCharacters.update(c.id, {
+        [field]: next.length ? next : null,
+      } as never);
+      savedRef.current = next;
+      setState("saved");
+      onSaved(updated);
+    } catch {
+      setState("error");
+    }
+  };
+
+  // 切走角色 / 离开页面时还有没存的改动：立即存，不能随组件卸载丢掉
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(
+    () => () => {
+      if (timerRef.current) void saveRef.current(valueRef.current);
+    },
+    [],
+  );
+
   return (
-    <div className={`rounded-lg border border-border bg-bg/30 p-3 ${className}`}>
-      <div className="text-[11px] text-text-mute mb-1">{label}</div>
-      <div className="text-[12.5px] text-text leading-relaxed">
-        {value && value.trim().length > 0 ? value : <span className="text-text-mute">—</span>}
+    <div
+      className={`rounded-lg border border-border bg-bg/30 p-3 focus-within:border-brand transition-colors ${className}`}
+    >
+      <div className="flex items-center text-[11px] text-text-mute mb-1">
+        {label}
+        <span className="ml-auto">
+          {state === "saving"
+            ? "保存中…"
+            : state === "saved"
+              ? "已保存"
+              : state === "error"
+                ? <span className="text-danger">保存失败，改一下再试</span>
+                : `${value.length}/${max}`}
+        </span>
       </div>
+      <textarea
+        ref={taRef}
+        value={value}
+        maxLength={max}
+        placeholder={placeholder}
+        onChange={(e) => {
+          const v = e.target.value;
+          setValue(v);
+          setState("idle");
+          if (timerRef.current) clearTimeout(timerRef.current);
+          timerRef.current = setTimeout(() => void save(v), 800);
+        }}
+        onBlur={() => void save(value)}
+        rows={2}
+        className="w-full bg-transparent text-[12.5px] text-text leading-relaxed resize-none outline-none placeholder:text-text-mute"
+      />
+    </div>
+  );
+}
+
+/** 这个角色的所有关系：之前人物页完全看不到，得跑去构思页的关系图里找 */
+function CharacterRelations({ c, workId }: { c: CharacterSummary; workId: string }) {
+  const [rels, setRels] = useState<CharacterRelationDTO[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    apiRelations
+      .list(workId)
+      .then((rs) => {
+        if (alive) setRels(rs.filter((r) => r.fromId === c.id || r.toId === c.id));
+      })
+      .catch(() => {
+        if (alive) setRels([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [c.id, workId]);
+
+  return (
+    <div className="rounded-lg border border-border bg-bg/30 p-3 col-span-2">
+      <div className="flex items-center text-[11px] text-text-mute mb-1.5">
+        人物关系
+        <Link
+          href={`/compose?work=${workId}`}
+          className="ml-auto text-brand hover:underline"
+        >
+          在关系图里编辑 →
+        </Link>
+      </div>
+      {rels === null ? (
+        <div className="text-[12px] text-text-mute">加载中…</div>
+      ) : rels.length === 0 ? (
+        <div className="text-[12px] text-text-mute">还没有和其他人物的关系。</div>
+      ) : (
+        <ul className="space-y-1">
+          {rels.map((r) => {
+            const out = r.fromId === c.id;
+            return (
+              <li key={r.id} className="text-[12.5px] text-text-soft">
+                {out ? (
+                  <>
+                    → <span className="text-text">{r.toName}</span>：{r.type}
+                  </>
+                ) : (
+                  <>
+                    ← <span className="text-text">{r.fromName}</span>：{r.type}
+                  </>
+                )}
+                {!r.visible && <span className="ml-1 text-[11px] text-text-mute">（暗线）</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

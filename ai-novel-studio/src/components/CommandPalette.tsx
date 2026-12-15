@@ -1,5 +1,6 @@
 "use client";
 
+import { chapterLabel } from "@/lib/chapter-label";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -162,8 +163,9 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
           kind: "hit",
           group: "chapter",
           id: c.id,
-          label: `第${c.number}章 · ${c.title}`,
-          sub: c.snippet ?? `《${c.workTitle}》`,
+          // 标题自带章号时别拼两遍；每条都带书名——不同书里同名的「序章」否则分不清
+          label: chapterLabel(c.number, c.title),
+          sub: c.snippet ? `《${c.workTitle}》 ${c.snippet}` : `《${c.workTitle}》`,
           run: () => {
             router.push(`/write?work=${c.workId}&chapter=${c.id}`);
             onClose();

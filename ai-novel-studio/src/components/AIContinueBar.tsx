@@ -32,6 +32,8 @@ interface Props {
   workId: string;
   chapterId: string | null;
   editor: TiptapEditor | null;
+  /** 嵌进编辑器底部状态栏：不带外边距、标签更短 */
+  compact?: boolean;
 }
 
 const BUTTONS: Array<{
@@ -78,7 +80,7 @@ const LENGTHS: Array<{ key: Length; label: string }> = [
   { key: "long", label: "长 (~400字)" },
 ];
 
-export function AIContinueBar({ workId, chapterId, editor }: Props) {
+export function AIContinueBar({ workId, chapterId, editor, compact }: Props) {
   const [length, setLength] = useState<Length>("normal");
   // 把光标位置在点击瞬间冻结，避免 useCallback 闭包陈旧
   const editorRef = useRef<TiptapEditor | null>(null);
@@ -214,9 +216,9 @@ export function AIContinueBar({ workId, chapterId, editor }: Props) {
   const continueKeys = comboKeys(useShortcutBinding("aiContinue")).join("");
 
   return (
-    <div className="px-6">
-      <div className="flex items-center gap-1.5 flex-wrap">
-        <span className="text-[11.5px] text-text-mute mr-1">AI 续写：</span>
+    <div className={compact ? "min-w-0" : "px-6"}>
+      <div className={`flex items-center gap-1.5 ${compact ? "" : "flex-wrap"}`}>
+        <span className="text-[11.5px] text-text-mute mr-1 shrink-0">{compact ? "续写" : "AI 续写："}</span>
         {BUTTONS.map((b) => {
           // 两条流同时往一个 Tiptap 文档里写会把正文搅成交错的乱码，
           // 所以别处（AI 面板 / 卡住面板）在跑时这里也要锁住
@@ -233,7 +235,7 @@ export function AIContinueBar({ workId, chapterId, editor }: Props) {
                     ? `${b.hint}（${continueKeys}）`
                     : b.hint
               }
-              className={`group flex items-center gap-1 h-7 px-2.5 rounded-md border text-[12px] transition-colors ${
+              className={`group flex items-center gap-1 shrink-0 ${compact ? "h-6 px-2" : "h-7 px-2.5"} rounded-md border text-[12px] transition-colors ${
                 locked
                   ? "border-border text-text-mute cursor-not-allowed"
                   : "border-border text-text-soft hover:text-brand hover:border-brand"
@@ -247,19 +249,20 @@ export function AIContinueBar({ workId, chapterId, editor }: Props) {
           );
         })}
 
-        <div className="ml-auto flex items-center gap-1">
+        <div className={`${compact ? "ml-1" : "ml-auto"} flex items-center gap-0.5`}>
           {LENGTHS.map((l) => (
             <button
               key={l.key}
               onClick={() => setLength(l.key)}
               disabled={busy}
+              title={compact ? l.label : undefined}
               className={`h-6 px-2 rounded text-[11px] transition-colors ${
                 length === l.key
                   ? "bg-brand-soft text-brand font-medium"
                   : "text-text-mute hover:text-text"
               }`}
             >
-              {l.label}
+              {compact ? l.label.slice(0, 1) : l.label}
             </button>
           ))}
         </div>

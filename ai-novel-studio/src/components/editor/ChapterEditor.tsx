@@ -353,7 +353,7 @@ export default function ChapterEditor({
 
       {/* 编辑区 */}
       <ScrollArea className="flex-1 min-h-0">
-        <div className="px-8 py-5 max-w-[760px] relative">
+        <div className={`px-8 py-5 max-w-[760px] relative ${focusMode ? "mx-auto" : ""}`}>
           <EditorContent
             editor={editor}
             className={`editor-content tiptap-content outline-none transition-opacity ${

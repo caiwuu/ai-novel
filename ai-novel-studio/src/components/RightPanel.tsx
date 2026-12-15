@@ -1076,7 +1076,7 @@ function WritingStats({
               rx={1.5}
               fill={isCurrent ? "#6c5ce7" : "#d9d6f2"}
             >
-              <title>{`第${c.number}章 ${c.title}：${c.wordCount.toLocaleString()} 字`}</title>
+              <title>{`${formatChapterLabel(c.number, c.title)}：${c.wordCount.toLocaleString()} 字`}</title>
             </rect>
           );
         })}

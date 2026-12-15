@@ -122,7 +122,18 @@ const LONG = "苏离站在荒寺门口，夜风吹动残破的经幡。燕未央
   const nc2 = await call("POST", `/works/${workId}/characters`, { name: "苏离", roleType: "hero" });
   const rel = await call("POST", `/works/${workId}/relations`, { fromId: charId, toId: nc2.json?.id, type: "宿敌", visible: true });
   await call("GET", `/works/${workId}/relations`);
-  if (rel.json?.id) await call("DELETE", `/relations/${rel.json.id}`);
+  if (rel.json?.id) {
+    const up = await call("PATCH", `/relations/${rel.json.id}`, { type: "杀师之仇", visible: false, reverse: true });
+    check(up.json?.type === "杀师之仇" && up.json?.visible === false && up.json?.fromId === nc2.json?.id, "relation patch type/visible/reverse");
+    await call("PATCH", `/relations/${rel.json.id}`, { type: "" }, 400, "relation patch empty type 400");
+    const lay = await call("PUT", `/works/${workId}/relation-layout`, { positions: [{ id: charId, x: 12.5, y: -40 }] });
+    check(lay.json?.updated === 1, "relation layout saved");
+    const chars = await call("GET", `/works/${workId}/characters`);
+    check((chars.json ?? []).some((c) => c.id === charId && c.graphX === 12.5 && c.graphY === -40), "character graphX/Y persisted");
+    await call("PUT", `/works/${workId}/relation-layout`, { positions: [{ id: charId, x: "a" }] }, 400, "relation layout bad body 400");
+    await call("PUT", `/works/${workId}/relation-layout`, { reset: true });
+    await call("DELETE", `/relations/${rel.json.id}`);
+  }
   const we = await call("POST", `/works/${workId}/world-entries`, { category: "power", title: "铜铃", summary: "摇铃召魂" });
   await call("PATCH", `/world-entries/${we.json?.id}`, { summary: null, forbidden: true });
   await call("GET", `/works/${workId}/world-entries`);

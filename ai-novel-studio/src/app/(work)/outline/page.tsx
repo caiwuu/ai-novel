@@ -24,7 +24,8 @@ import {
   type ChapterSummary,
   type VolumeSummary,
 } from "@/lib/api";
-import { formatApiError } from "@/lib/format-error";
+import { errorCodeOf, formatApiError } from "@/lib/format-error";
+import { chapterLabel, chapterTitleBody } from "@/lib/chapter-label";
 import {
   DeleteVolumeDialog,
   VolumeFormDialog,
@@ -486,7 +487,7 @@ function VolumeTimeline({
           <Link
             key={ch.id}
             href={`/write?work=${workId}&chapter=${ch.id}`}
-            title={`第${ch.number}章 ${ch.title}`}
+            title={`${chapterLabel(ch.number, ch.title)}`}
             className="relative group flex flex-col items-center"
           >
             <span
@@ -602,11 +603,46 @@ function ChapterCardView({
   workId: string;
 }) {
   const s = STATUS_MAP[ch.status];
+  // 本章计划可以直接在卡片上改：大纲页就是排计划的地方，之前整张卡是个链接，
+  // 想改一句计划得跳进写作页、找到标题下那一行再改
+  const [goal, setGoal] = useState(ch.goal ?? "");
+  const [version, setVersion] = useState(ch.version);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const href = `/write?work=${workId}&chapter=${ch.id}`;
+
+  const save = async () => {
+    const next = draft.trim();
+    if (busy) return;
+    if (next === goal.trim()) {
+      setEditing(false);
+      return;
+    }
+    setBusy(true);
+    setErr(null);
+    try {
+      const updated = await apiChapters.update(ch.id, {
+        goal: next.length ? next : null,
+        version,
+      });
+      setGoal(updated.goal ?? "");
+      setVersion(updated.version);
+      setEditing(false);
+    } catch (e) {
+      setErr(
+        errorCodeOf(e) === "CHAPTER_VERSION_CONFLICT"
+          ? "这章刚在别处改过，刷新页面后再改"
+          : formatApiError(e, { fallback: "保存失败" }),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <Link
-      href={`/write?work=${workId}&chapter=${ch.id}`}
-      className="rounded-lg border border-border p-3 bg-panel hover:border-brand hover:shadow-sm cursor-pointer transition-all flex flex-col gap-2 min-h-[120px]"
-    >
+    <div className="group rounded-lg border border-border p-3 bg-panel hover:border-brand/60 hover:shadow-sm transition-all flex flex-col gap-2 min-h-[120px]">
       <div className="flex items-center justify-between">
         <span className="text-[11px] text-text-mute">第{ch.number}章</span>
         <span className={`text-[10px] px-1.5 py-0.5 rounded ${s.color}`}>
@@ -616,12 +652,58 @@ function ChapterCardView({
           {s.label}
         </span>
       </div>
-      <div className="text-[13px] font-medium text-text leading-snug line-clamp-2">
-        {ch.title}
-      </div>
-      <p className="text-[11.5px] text-text-soft leading-relaxed line-clamp-2 flex-1">
-        {ch.goal || "尚未规划目标"}
-      </p>
+      <Link
+        href={href}
+        className="text-[13px] font-medium text-text leading-snug line-clamp-2 hover:text-brand"
+        title="打开写作"
+      >
+        {chapterTitleBody(ch.title) || `第${ch.number}章`}
+      </Link>
+      {editing ? (
+        <div className="flex-1 flex flex-col gap-1">
+          <textarea
+            autoFocus
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setEditing(false);
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void save();
+            }}
+            rows={5}
+            maxLength={2000}
+            placeholder="这一章发生什么、停在哪个悬念"
+            className="w-full flex-1 px-2 py-1.5 rounded-md border border-brand bg-panel text-[12px] leading-relaxed outline-none resize-y"
+          />
+          {err && <div className="text-[11px] text-danger">{err}</div>}
+          <div className="flex items-center gap-1.5 justify-end">
+            <span className="mr-auto text-[10.5px] text-text-mute">⌘/Ctrl + 回车保存</span>
+            <button
+              onClick={() => setEditing(false)}
+              className="h-6 px-2 text-[11px] text-text-mute hover:text-text"
+            >
+              取消
+            </button>
+            <button
+              onClick={() => void save()}
+              disabled={busy}
+              className="h-6 px-2.5 rounded bg-brand text-white text-[11px] disabled:opacity-50"
+            >
+              {busy ? "…" : "保存"}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          onClick={() => {
+            setDraft(goal);
+            setEditing(true);
+          }}
+          title="点击修改本章计划"
+          className="text-left text-[11.5px] text-text-soft leading-relaxed line-clamp-3 flex-1 rounded hover:bg-bg/60 -mx-1 px-1"
+        >
+          {goal || <span className="text-text-mute">＋ 写下本章计划</span>}
+        </button>
+      )}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px] text-text-mute">
         {/* 字数以前用闪电图标，紧邻的冲突分又是 ⚡，两个闪电两种含义 */}
         <span className="flex items-center gap-0.5" title="本章字数">
@@ -653,7 +735,7 @@ function ChapterCardView({
           </span>
         ))}
       </div>
-    </Link>
+    </div>
   );
 }
 

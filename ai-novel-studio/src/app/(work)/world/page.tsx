@@ -341,12 +341,7 @@ function WorldInner() {
                       </button>
                     </div>
                   </div>
-                  {(e.summary || e.desc) && (
-                    // desc 上限 4000 字，不截断会把整张卡撑爆
-                    <p className="text-[13px] text-text-soft leading-relaxed mb-2 line-clamp-4 whitespace-pre-wrap">
-                      {e.summary || e.desc}
-                    </p>
-                  )}
+                  <EntryBody summary={e.summary} desc={e.desc} />
                   {e.rules.length > 0 && (
                     <ul className="space-y-1 text-[12px] text-text-soft">
                       {e.rules.map((r, j) => (
@@ -529,6 +524,42 @@ function LoadingShell({ hint }: { hint: string }) {
   return (
     <div className="flex-1 grid place-items-center text-text-mute text-[13px]">
       {hint}
+    </div>
+  );
+}
+
+/**
+ * 卡片正文：一句话 summary 打头，完整描述（约束 / 代价 / 缺口）跟在后面。
+ * 之前只显示 summary，150 字的完整规则藏在「编辑」弹窗里，作者得一条条点开才看得到。
+ */
+function EntryBody({ summary, desc }: { summary: string | null; desc: string | null }) {
+  const [open, setOpen] = useState(false);
+  const s = summary?.trim() || "";
+  const d = desc?.trim() || "";
+  if (!s && !d) return null;
+  const long = d.length > 120;
+  return (
+    <div className="mb-2">
+      {s && <p className="text-[13px] text-text leading-relaxed">{s}</p>}
+      {d && d !== s && (
+        <>
+          <p
+            className={`mt-1 text-[12.5px] text-text-soft leading-relaxed whitespace-pre-wrap ${
+              open ? "" : "line-clamp-4"
+            }`}
+          >
+            {d}
+          </p>
+          {long && (
+            <button
+              onClick={() => setOpen((v) => !v)}
+              className="mt-0.5 text-[11.5px] text-brand hover:underline"
+            >
+              {open ? "收起" : "展开全文"}
+            </button>
+          )}
+        </>
+      )}
     </div>
   );
 }

@@ -59,7 +59,7 @@ export function CharacterArcCard({
   return (
     <div className="rounded-lg border border-border bg-bg/30 p-3 col-span-2">
       <div className="flex items-center gap-2 mb-2">
-        <div className="text-[11px] text-text-mute">成长弧线</div>
+        <div className="text-[11px] text-text-mute">弧线进度</div>
         {tracked && (
           <span
             className={
