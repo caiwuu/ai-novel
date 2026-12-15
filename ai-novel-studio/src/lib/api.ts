@@ -263,6 +263,16 @@ export const apiAuth = {
   forgotPassword: (email: string) => api.post<{ ok: true }>("/auth/forgot-password", { email }),
   resetPassword: (token: string, password: string) =>
     api.post<{ ok: true }>("/auth/reset-password", { token, password }),
+  /** 当前登录用户已绑定的第三方登录方式 */
+  oauthAccounts: () =>
+    api.get<{
+      accounts: Array<{ provider: string; createdAt: string }>;
+      hasPassword: boolean;
+      enabledProviders: Array<"google" | "github">;
+    }>("/auth/oauth/accounts"),
+  /** 解绑指定第三方登录方式 */
+  unbindOAuth: (provider: "google" | "github") =>
+    api.delete<{ ok: true }>(`/auth/oauth/accounts/${provider}`),
 };
 
 export const apiWorks = {

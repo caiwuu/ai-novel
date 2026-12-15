@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ErrorCode } from "@ai-novel/shared";
 import {
   ApiError,
+  apiAuth,
   apiBase,
   apiChapters,
   apiExports,
@@ -46,6 +47,8 @@ import {
   IconInfo,
   IconPackage,
   IconSparkle,
+  IconGoogle,
+  IconGithub,
 } from "./icons";
 
 const tabs = [
@@ -2173,9 +2176,37 @@ function AboutDialog({ onClose }: { onClose: () => void }) {
 export function UserMenu() {
   const [open, setOpen] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
+  const [showBindings, setShowBindings] = useState(false);
+  const [bindNotice, setBindNotice] = useState<{
+    tone: "ok" | "error";
+    text: string;
+  } | null>(null);
   const ref = useDismissable(open, () => setOpen(false));
   // M6.4：从 AuthContext 拿用户态 + logout，避免每个 UserMenu 单独再请求 /me
   const { user: me, logout } = useAuth();
+
+  // 从 OAuth 绑定回调回来时自动打开绑定弹窗并展示结果，顺手清掉 URL 参数
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    const status = url.searchParams.get("oauth_bind");
+    if (!status) return;
+    const provider = url.searchParams.get("provider");
+    const name = provider === "google" ? "Google" : provider === "github" ? "GitHub" : "第三方账号";
+    if (status === "ok") {
+      setBindNotice({ tone: "ok", text: `已成功绑定 ${name}，下次可直接一键登录` });
+    } else if (status === "taken") {
+      setBindNotice({ tone: "error", text: `该 ${name} 账号已绑定在其他用户下` });
+    } else if (status === "disabled") {
+      setBindNotice({ tone: "error", text: `${name} 登录暂未启用` });
+    } else {
+      setBindNotice({ tone: "error", text: `绑定 ${name} 失败或已取消，请重试` });
+    }
+    setShowBindings(true);
+    url.searchParams.delete("oauth_bind");
+    url.searchParams.delete("provider");
+    window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+  }, []);
 
   const initial = (me?.name?.[0] ?? "本").toUpperCase();
   const isSingle = me?.mode === "single";
@@ -2216,6 +2247,17 @@ export function UserMenu() {
             </div>
           </div>
           <div className="py-1">
+            {!isSingle && (
+              <UserMenuItem
+                label="第三方登录绑定"
+                hint="Google / GitHub"
+                onClick={() => {
+                  setOpen(false);
+                  setBindNotice(null);
+                  setShowBindings(true);
+                }}
+              />
+            )}
             <UserMenuItem
               label="数据备份"
               hint="下载 JSON"
@@ -2246,6 +2288,201 @@ export function UserMenu() {
         </div>
       )}
       {showAbout && <AboutDialog onClose={() => setShowAbout(false)} />}
+      {showBindings && (
+        <AccountBindingsDialog
+          initialNotice={bindNotice}
+          onClose={() => {
+            setShowBindings(false);
+            setBindNotice(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function AccountBindingsDialog({
+  initialNotice,
+  onClose,
+}: {
+  initialNotice: { tone: "ok" | "error"; text: string } | null;
+  onClose: () => void;
+}) {
+  useEscapeClose(true, onClose);
+  const [loading, setLoading] = useState(true);
+  const [accounts, setAccounts] = useState<Array<{ provider: string; createdAt: string }>>([]);
+  const [hasPassword, setHasPassword] = useState(true);
+  const [enabledProviders, setEnabledProviders] = useState<Array<"google" | "github">>([
+    "google",
+    "github",
+  ]);
+  const [busy, setBusy] = useState<"google" | "github" | null>(null);
+  const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(
+    initialNotice,
+  );
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const res = await apiAuth.oauthAccounts();
+      setAccounts(res.accounts);
+      setHasPassword(res.hasPassword);
+      setEnabledProviders(res.enabledProviders);
+    } catch (e) {
+      setNotice({
+        tone: "error",
+        text: formatApiError(e, { fallback: "加载绑定状态失败" }),
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const startBind = (provider: "google" | "github") => {
+    setBusy(provider);
+    const next =
+      typeof window !== "undefined"
+        ? window.location.pathname + window.location.search
+        : "/";
+    const u = new URL(
+      `${apiBase().replace(/\/$/, "")}/auth/oauth/bind/${provider}`,
+      window.location.origin,
+    );
+    u.searchParams.set("next", next);
+    window.location.assign(u.toString());
+  };
+
+  const handleUnbind = async (provider: "google" | "github") => {
+    setBusy(provider);
+    setNotice(null);
+    try {
+      await apiAuth.unbindOAuth(provider);
+      setNotice({
+        tone: "ok",
+        text: `已解绑 ${provider === "google" ? "Google" : "GitHub"}`,
+      });
+      await load();
+    } catch (e) {
+      setNotice({
+        tone: "error",
+        text: formatApiError(e, { fallback: "解绑失败" }),
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const rows: Array<{
+    key: "google" | "github";
+    label: string;
+    icon: React.ReactNode;
+  }> = [
+    { key: "google", label: "Google", icon: <IconGoogle width={16} height={16} /> },
+    { key: "github", label: "GitHub", icon: <IconGithub width={16} height={16} /> },
+  ];
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] grid place-items-center bg-black/30 p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-[420px] max-w-full bg-panel border border-border rounded-xl shadow-xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-border-soft flex items-center justify-between">
+          <div className="text-[14px] font-semibold text-text">第三方登录绑定</div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-text-mute hover:text-text text-[18px] leading-none"
+            aria-label="关闭"
+          >
+            ×
+          </button>
+        </div>
+
+        <div className="p-5 space-y-3">
+          <p className="text-[12px] text-text-mute leading-relaxed">
+            绑定后可用 Google 或 GitHub 一键登录当前账号，所有作品和创作记录保持不变。
+          </p>
+
+          {notice && (
+            <div
+              className={`px-3 py-2 rounded-lg text-[12px] border ${
+                notice.tone === "ok"
+                  ? "bg-success/10 border-success/30 text-success"
+                  : "bg-danger/10 border-danger/30 text-danger"
+              }`}
+            >
+              {notice.text}
+            </div>
+          )}
+
+          {loading ? (
+            <div className="py-6 text-center text-[12.5px] text-text-mute">
+              加载中…
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {rows.map((r) => {
+                const bound = accounts.find((a) => a.provider === r.key);
+                const enabled = enabledProviders.includes(r.key);
+                const cannotUnbind = !hasPassword && accounts.length <= 1;
+                return (
+                  <div
+                    key={r.key}
+                    className="flex items-center gap-3 px-3.5 py-2.5 rounded-lg border border-border bg-bg/40"
+                  >
+                    <span className="w-8 h-8 rounded-lg bg-panel border border-border-soft grid place-items-center shrink-0">
+                      {r.icon}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[13px] font-medium text-text">
+                        {r.label}
+                      </div>
+                      <div className="text-[11px] text-text-mute">
+                        {bound
+                          ? "已绑定"
+                          : enabled
+                            ? "未绑定"
+                            : "服务器暂未启用"}
+                      </div>
+                    </div>
+                    {bound ? (
+                      <button
+                        type="button"
+                        disabled={busy !== null || cannotUnbind}
+                        title={
+                          cannotUnbind
+                            ? "这是你唯一的登录方式，请先绑定其他方式后再解绑"
+                            : undefined
+                        }
+                        onClick={() => void handleUnbind(r.key)}
+                        className="px-3 h-7 rounded-md border border-border text-[12px] text-text-soft hover:text-danger hover:border-danger disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+                      >
+                        {busy === r.key ? "处理中…" : "解绑"}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busy !== null || !enabled}
+                        onClick={() => startBind(r.key)}
+                        className="px-3 h-7 rounded-md bg-brand hover:bg-brand-strong text-white text-[12px] font-medium disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+                      >
+                        {busy === r.key ? "跳转中…" : "去绑定"}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

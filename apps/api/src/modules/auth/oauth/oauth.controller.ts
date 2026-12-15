@@ -13,17 +13,30 @@
  *     这样浏览器流程是闭环的、用户感知最自然
  *   - mock 模式下 GET /auth/oauth/mock?as=foo@bar.com 可以快速测三种分支
  */
-import { Controller, Get, Param, Query, Req, Res } from "@nestjs/common";
+import {
+  BadRequestException,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Query,
+  Req,
+  Res,
+} from "@nestjs/common";
 import type { Request, Response } from "express";
 import { ConfigService } from "@nestjs/config";
 import { ERROR_CODES, type OAuthProvider } from "@ai-novel/shared";
+import { getTenant } from "../../../common/tenant-context";
 import { Public } from "../../../common/tenant.guard";
 import {
+  ACCESS_COOKIE,
   setAccessCookie,
   setRefreshCookie,
 } from "../cookies";
+import { JwtAuthService } from "../jwt.service";
 import {
   OAuthService,
+  OAuthAccountTakenError,
   OAuthEmailExistsError,
   OAuthSuspendedError,
 } from "./oauth.service";
@@ -40,7 +53,89 @@ export class OAuthController {
     private readonly config: ConfigService,
     private readonly registry: OAuthProviderRegistry,
     private readonly oauth: OAuthService,
+    private readonly jwt: JwtAuthService,
   ) {}
+
+  // -------------------------------------------------------------------------
+  // GET /auth/oauth/accounts — 当前登录用户已绑定的第三方账号（需登录）
+  // -------------------------------------------------------------------------
+
+  @Get("accounts")
+  async listAccounts(@Req() req: Request) {
+    const { userId } = getTenant(req);
+    return this.oauth.listBoundAccounts(userId);
+  }
+
+  // -------------------------------------------------------------------------
+  // DELETE /auth/oauth/accounts/:provider — 解绑第三方账号（需登录）
+  // -------------------------------------------------------------------------
+
+  @Delete("accounts/:provider")
+  async unbindAccount(
+    @Param("provider") providerRaw: string,
+    @Req() req: Request,
+  ) {
+    if (!ALLOWED.has(providerRaw as OAuthProvider)) {
+      throw new BadRequestException({
+        error: { code: ERROR_CODES.VALIDATION_FAILED, message: "不支持的登录方式" },
+      });
+    }
+    const { userId } = getTenant(req);
+    try {
+      return await this.oauth.unbindAccount(userId, providerRaw as OAuthProvider);
+    } catch (e) {
+      if ((e as Error).message === "LAST_LOGIN_METHOD") {
+        throw new BadRequestException({
+          error: {
+            code: ERROR_CODES.VALIDATION_FAILED,
+            message: "这是你唯一的登录方式，请先绑定其他账号后再解绑",
+          },
+        });
+      }
+      throw e;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // GET /auth/oauth/bind/:provider — 已登录用户发起第三方账号绑定（302）
+  // -------------------------------------------------------------------------
+
+  @Public()
+  @Get("bind/:provider")
+  async startBind(
+    @Param("provider") providerRaw: string,
+    @Query("next") nextRaw: string | undefined,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    if (!this.ensureSaasOr302(res)) return;
+    const provider = this.parseProviderOr302(providerRaw, res);
+    if (!provider) return;
+
+    const token = req.cookies?.[ACCESS_COOKIE] as string | undefined;
+    if (!token) {
+      res.redirect(this.buildFrontendUrl("/login"));
+      return;
+    }
+    let userId: string;
+    try {
+      const claims = this.jwt.verifyAccessToken(token);
+      userId = claims.sub;
+    } catch {
+      res.redirect(this.buildFrontendUrl("/login"));
+      return;
+    }
+
+    const adapter = this.registry.get(provider);
+    if (!adapter) {
+      return this.redirectBindResult(res, sanitizeNext(nextRaw), provider, "disabled");
+    }
+
+    const next = sanitizeNext(nextRaw) ?? "/";
+    const state = this.oauth.signState(provider, next, userId);
+    const redirectUri = this.buildRedirectUri(provider);
+    res.redirect(adapter.buildAuthUrl(state, redirectUri));
+  }
 
   // -------------------------------------------------------------------------
   // GET /auth/oauth/:provider — 起跳到 provider 授权页
@@ -110,6 +205,26 @@ export class OAuthController {
       parsed = this.oauth.verifyState(state, provider);
     } catch {
       return this.redirectError(res, ERROR_CODES.OAUTH_STATE_INVALID);
+    }
+
+    // 绑定流程：parsed.b 带发起绑定的 userId，不覆盖现有登录态
+    if (parsed.b) {
+      try {
+        await this.oauth.handleBindCallback({
+          userId: parsed.b,
+          provider,
+          code,
+          redirectUri: this.buildRedirectUri(provider),
+        });
+        return this.redirectBindResult(res, parsed.n ?? "/", provider, "ok");
+      } catch (err) {
+        if (err instanceof OAuthAccountTakenError) {
+          return this.redirectBindResult(res, parsed.n ?? "/", provider, "taken");
+        }
+        // eslint-disable-next-line no-console
+        console.error("[oauth] bind error:", err);
+        return this.redirectBindResult(res, parsed.n ?? "/", provider, "error");
+      }
     }
 
     try {
@@ -190,6 +305,18 @@ export class OAuthController {
       this.config.get<string>("OAUTH_FRONTEND_BASE_URL") || "http://localhost:3000";
     const safe = path.startsWith("/") ? path : `/${path}`;
     return `${base.replace(/\/$/, "")}${safe}`;
+  }
+
+  private redirectBindResult(
+    res: Response,
+    nextPath: string | null,
+    provider: OAuthProvider,
+    status: "ok" | "taken" | "disabled" | "error",
+  ): void {
+    const u = new URL(this.buildFrontendUrl(nextPath ?? "/"));
+    u.searchParams.set("oauth_bind", status);
+    u.searchParams.set("provider", provider);
+    res.redirect(u.toString());
   }
 
   private redirectError(

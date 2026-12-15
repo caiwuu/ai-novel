@@ -38,9 +38,19 @@ const STATE_TTL_SECONDS = 5 * 60;
 interface StatePayload {
   p: OAuthProvider;
   n?: string;
+  /** 非空表示当前为"已登录账号绑定第三方"流程，值为发起绑定的 userId */
+  b?: string;
   j: string;
   iat?: number;
   exp?: number;
+}
+
+/** 该第三方账号已绑定在其他用户下 */
+export class OAuthAccountTakenError extends Error {
+  constructor(public readonly provider: OAuthProvider) {
+    super(`OAuth account (${provider}) is already bound to another user.`);
+    this.name = "OAuthAccountTakenError";
+  }
 }
 
 export class OAuthEmailExistsError extends Error {
@@ -92,10 +102,15 @@ export class OAuthService {
   // -------------------------------------------------------------------------
 
   /** 签一个 state token（短 TTL）放 ?state=... 跟 provider 走一圈 */
-  signState(provider: OAuthProvider, nextUrl: string | null): string {
+  signState(
+    provider: OAuthProvider,
+    nextUrl: string | null,
+    bindUserId?: string,
+  ): string {
     const payload: StatePayload = {
       p: provider,
       n: nextUrl ?? undefined,
+      b: bindUserId || undefined,
       j: crypto.randomBytes(8).toString("base64url"),
     };
     return jwt.sign(payload, this.stateSecret, {
@@ -246,6 +261,108 @@ export class OAuthService {
       refreshToken: refresh.token,
       nextUrl: args.nextUrl,
     };
+  }
+
+  // -------------------------------------------------------------------------
+  // 已登录用户的第三方账号绑定 / 查询 / 解绑
+  // -------------------------------------------------------------------------
+
+  async listBoundAccounts(userId: string): Promise<{
+    accounts: Array<{ provider: string; createdAt: string }>;
+    hasPassword: boolean;
+    enabledProviders: OAuthProvider[];
+  }> {
+    const [user, accounts] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { passwordHash: true },
+      }),
+      this.prisma.account.findMany({
+        where: { userId },
+        select: { provider: true, createdAt: true },
+        orderBy: { createdAt: "asc" },
+      }),
+    ]);
+    const enabledProviders: OAuthProvider[] = [];
+    if (this.registry.get("google")) enabledProviders.push("google");
+    if (this.registry.get("github")) enabledProviders.push("github");
+    return {
+      accounts: accounts.map((a) => ({
+        provider: a.provider,
+        createdAt: a.createdAt.toISOString(),
+      })),
+      hasPassword: Boolean(user?.passwordHash),
+      enabledProviders,
+    };
+  }
+
+  async handleBindCallback(args: {
+    userId: string;
+    provider: OAuthProvider;
+    code: string;
+    redirectUri: string;
+  }): Promise<void> {
+    const adapter = this.registry.get(args.provider);
+    if (!adapter) {
+      throw new OAuthProviderError(`provider ${args.provider} not enabled`);
+    }
+    const info = await adapter.exchange(args.code, args.redirectUri);
+
+    const existing = await this.prisma.account.findUnique({
+      where: {
+        provider_providerId: {
+          provider: args.provider,
+          providerId: info.providerId,
+        },
+      },
+    });
+    if (existing) {
+      if (existing.userId === args.userId) return; // 幂等：本来就绑在自己名下
+      throw new OAuthAccountTakenError(args.provider);
+    }
+
+    // 同一用户如果之前绑过同 provider 的旧账号，先替换掉再写入新绑定
+    await this.prisma.$transaction(async (tx) => {
+      await tx.account.deleteMany({
+        where: { userId: args.userId, provider: args.provider },
+      });
+      await tx.account.create({
+        data: {
+          id: `a_${ulid()}`,
+          userId: args.userId,
+          provider: args.provider,
+          providerId: info.providerId,
+        },
+      });
+    });
+  }
+
+  async unbindAccount(
+    userId: string,
+    provider: OAuthProvider,
+  ): Promise<{ ok: true }> {
+    const [user, accounts] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { passwordHash: true },
+      }),
+      this.prisma.account.findMany({
+        where: { userId },
+        select: { id: true, provider: true },
+      }),
+    ]);
+    const target = accounts.find((a) => a.provider === provider);
+    if (!target) return { ok: true };
+
+    // 防止用户把唯一登录方式解绑导致彻底锁死
+    if (!user?.passwordHash && accounts.length <= 1) {
+      throw new Error("LAST_LOGIN_METHOD");
+    }
+
+    await this.prisma.account.deleteMany({
+      where: { userId, provider },
+    });
+    return { ok: true };
   }
 }
 
