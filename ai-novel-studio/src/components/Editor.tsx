@@ -324,7 +324,7 @@ interface EditorProps {
   onCurrentSceneChange?: (sceneId: string) => void;
   /** 冲突「放弃本地」强制重置编辑器内容的信号（透传 ChapterEditor） */
   docEpoch?: number;
-  /** 专注模式：隐藏标题区与「我卡住了」，正文占满 */
+  /** 专注模式：隐藏标题区与 AI 助手，正文占满；底部续写条与「我卡住了」保留 */
   focusMode?: boolean;
   /** 切换专注模式 */
   onToggleFocusMode?: () => void;
@@ -1332,12 +1332,13 @@ export function Editor({
         )}
         <span className="mx-3 text-border">|</span>
         <span>{renderSaveLabel(saveState)}</span>
-        {statusSlot && !focusMode && (
+        {/* 专注模式也保留续写条：全屏写作时照样要用 AI 续写 */}
+        {statusSlot && (
           <div className="ml-4 flex-1 min-w-0 overflow-x-auto [scrollbar-width:none]">{statusSlot}</div>
         )}
 
         <div className="ml-auto pl-2 flex items-center gap-2">
-          {!focusMode && (
+          {(
             <button
               onClick={() => setStuckOpen((v) => !v)}
               className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[12px] font-medium shadow-sm transition-colors ${
