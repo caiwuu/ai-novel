@@ -353,7 +353,7 @@ function PlanDonut({ dist }: { dist: { free: number; pro: number; team: number }
   const items = [
     { key: "free", label: "Free 免费版", count: dist.free, color: "#94a3b8" },
     { key: "pro", label: "Pro 专业版", count: dist.pro, color: "#6c5ce7" },
-    { key: "team", label: "Team 团队版", count: dist.team, color: "#f59e0b" },
+    { key: "team", label: "Max 旗舰版", count: dist.team, color: "#f59e0b" },
   ];
   const R = 52;
   const C = 68;
@@ -500,7 +500,7 @@ export function UsersPanel({ opsFetch }: { opsFetch: OpsFetcher }) {
             </span>
           </div>
           <div className="bg-panel border border-border rounded-xl px-4 py-3 flex items-center justify-between">
-            <span className="text-[12px] text-text-mute">付费套餐（Pro + Team）</span>
+            <span className="text-[12px] text-text-mute">付费套餐（Pro + Max）</span>
             <span className="text-[18px] font-semibold text-brand tabular-nums">
               {resp.summary.paid}
             </span>
@@ -537,7 +537,7 @@ export function UsersPanel({ opsFetch }: { opsFetch: OpsFetcher }) {
               { value: "all", label: "全部套餐" },
               { value: "free", label: "Free" },
               { value: "pro", label: "Pro" },
-              { value: "team", label: "Team" },
+              { value: "team", label: "Max" },
             ]}
           />
           <Select
@@ -653,7 +653,7 @@ export function UsersPanel({ opsFetch }: { opsFetch: OpsFetcher }) {
                         options={[
                           { value: "free", label: "Free" },
                           { value: "pro", label: "Pro" },
-                          { value: "team", label: "Team" },
+                          { value: "team", label: "Max" },
                         ]}
                       />
                     </td>
@@ -871,7 +871,7 @@ function UserDetailDrawer({
                     options={[
                       { value: "free", label: "Free" },
                       { value: "pro", label: "Pro" },
-                      { value: "team", label: "Team" },
+                      { value: "team", label: "Max" },
                     ]}
                   />
                 </div>
@@ -1710,7 +1710,7 @@ export function SiteSettingsPanel({ opsFetch }: { opsFetch: OpsFetcher }) {
             options={[
               { value: "free", label: "Free（免费版）" },
               { value: "pro", label: "Pro（专业版）" },
-              { value: "team", label: "Team（团队版）" },
+              { value: "team", label: "Max（旗舰版）" },
             ]}
           />
         </div>
@@ -1803,7 +1803,7 @@ export function SiteSettingsPanel({ opsFetch }: { opsFetch: OpsFetcher }) {
                 <td className="py-2 text-right tabular-nums">$10 / 月</td>
               </tr>
               <tr>
-                <td className="py-2 font-medium text-warn">Team</td>
+                <td className="py-2 font-medium text-warn">Max</td>
                 <td className="py-2 text-right tabular-nums">2,400 次/天</td>
                 <td className="py-2 text-right tabular-nums">$40 / 月</td>
               </tr>

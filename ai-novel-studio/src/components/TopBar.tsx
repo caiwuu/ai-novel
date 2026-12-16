@@ -1771,7 +1771,7 @@ function UsagePanel() {
   const planLabel: Record<typeof data.plan, string> = {
     free: "免费版 Free",
     pro: "专业版 Pro",
-    team: "团队版 Team",
+    team: "旗舰版 Max",
   };
   const monthCostUsd = (data.month.costMicroUsd.used / 1_000_000).toFixed(3);
   const monthLimitUsd = (data.month.costMicroUsd.limit / 1_000_000).toFixed(0);

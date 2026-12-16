@@ -48,7 +48,7 @@ interface OrderDTO {
 const PLAN_NAMES: Record<string, string> = {
   free: "Free 免费版",
   pro: "Pro 专业版",
-  team: "Team 团队版",
+  team: "Max 旗舰版",
 };
 
 const ORDER_STATUS_META: Record<
@@ -311,19 +311,19 @@ export default function PricingPage() {
             <ul className="mt-6 space-y-2.5 text-[12.5px] text-text-soft flex-1">
               <li className="flex items-start gap-2">
                 <span className="text-success mt-0.5">✓</span>
-                <span>每日 60 次 AI 创作与润色调用</span>
+                <span>每日 60 次 AI 总调用</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-success mt-0.5">✓</span>
-                <span>每月 $1 AI 额度，支持完整短篇起稿体验</span>
+                <span>每日润色 30 次 · 续写/改写 5 次 · 体检 10 次</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-success mt-0.5">✓</span>
-                <span>无限作品数量、人物设定与世界观知识库</span>
+                <span>每日工作台工具 20 次 · 起稿引导 5 次</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-success mt-0.5">✓</span>
-                <span>本地与云端自动保存、全书多格式导出</span>
+                <span>每月 $1 AI 额度上限（全功能均可体验）</span>
               </li>
             </ul>
 
@@ -411,10 +411,10 @@ export default function PricingPage() {
             </div>
           </div>
 
-          {/* Team */}
+          {/* Max */}
           <div className="rounded-2xl bg-panel border border-border p-6 flex flex-col">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[15px] font-semibold text-text">Team 团队版</span>
+              <span className="text-[15px] font-semibold text-text">Max 旗舰版</span>
               {catalog?.currentPlan === "team" && (
                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-brand-soft text-brand font-medium">
                   当前使用
@@ -422,7 +422,7 @@ export default function PricingPage() {
               )}
             </div>
             <p className="text-[12.5px] text-text-mute mt-1.5">
-              {teamPlan?.description ?? "适合工作室、多开长篇与高频 AI 深度创作"}
+              {teamPlan?.description ?? "适合多开长篇与高频深度 AI 创作（Pro 档 4–5 倍配额）"}
             </p>
 
             {/* 周期切换 */}
@@ -483,13 +483,53 @@ export default function PricingPage() {
                 {creatingCode === teamPlan?.code
                   ? "正在生成支付宝二维码…"
                   : catalog?.currentPlan === "team"
-                    ? "支付宝扫码续费 Team"
-                    : "支付宝扫码开通 Team"}
+                    ? "支付宝扫码续费 Max"
+                    : "支付宝扫码开通 Max"}
               </button>
             </div>
           </div>
         </div>
       )}
+
+      {/* 真实生效配额对比表 */}
+      <div className="rounded-2xl bg-panel border border-border overflow-hidden">
+        <div className="px-5 py-4 border-b border-border-soft">
+          <h2 className="text-[14px] font-semibold text-text">各档位 AI 配额明细</h2>
+          <p className="text-[12px] text-text-mute mt-0.5">
+            所有档位均开放全部写作、人物关系网、世界观设定、全书体检与多格式导出功能，核心差异在于每日/每月 AI 调用配额（按 UTC+8 自然日/月重置，失败或取消的任务不扣额）。
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-[12.5px]">
+            <thead>
+              <tr className="bg-bg/50 text-text-mute text-left">
+                <th className="px-5 py-2.5 font-medium">配额维度</th>
+                <th className="px-4 py-2.5 font-medium">Free 免费版</th>
+                <th className="px-4 py-2.5 font-medium text-brand">Pro 专业版</th>
+                <th className="px-5 py-2.5 font-medium">Max 旗舰版</th>
+              </tr>
+            </thead>
+            <tbody className="tabular-nums">
+              {[
+                ["每日 AI 总调用上限", "60 次", "700 次", "3,000 次"],
+                ["每日润色", "30 次", "300 次", "1,500 次"],
+                ["每日续写 / 改写 / 灵感", "5 次", "50 次", "200 次"],
+                ["每日章节体检 / 全书分析", "10 次", "100 次", "400 次"],
+                ["每日工作台工具", "20 次", "200 次", "1,000 次"],
+                ["每日新建起稿引导", "5 次", "50 次", "200 次"],
+                ["每月 AI 成本上限", "$1", "$20", "$100"],
+              ].map(([label, free, pro, max]) => (
+                <tr key={label} className="border-t border-border-soft">
+                  <td className="px-5 py-2.5 text-text">{label}</td>
+                  <td className="px-4 py-2.5 text-text-soft">{free}</td>
+                  <td className="px-4 py-2.5 font-medium text-brand">{pro}</td>
+                  <td className="px-5 py-2.5 font-medium text-text">{max}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
       {/* 我的订单记录 */}
       <div className="rounded-2xl bg-panel border border-border overflow-hidden">
