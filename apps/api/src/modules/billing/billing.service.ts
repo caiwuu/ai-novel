@@ -7,8 +7,16 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { ulid } from "ulid";
+import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
+import {
+  QuotaService,
+  type Plan,
+  type PlanLimits,
+} from "../quota/quota.service";
 import { AlipayService } from "./alipay.service";
+
+const BILLING_PLANS_CONFIG_KEY = "billing_plans";
 
 export interface PlanProduct {
   code: string;
@@ -22,6 +30,7 @@ export interface PlanProduct {
   badge?: string;
   description: string;
   features: string[];
+  enabled?: boolean;
 }
 
 export const PLAN_CATALOG: PlanProduct[] = [
@@ -133,20 +142,179 @@ function fenToYuan(fen: number): string {
 @Injectable()
 export class BillingService {
   private readonly logger = new Logger("BillingService");
+  private catalogCache: { data: PlanProduct[]; loadedAt: number } | null = null;
+  private readonly CACHE_TTL_MS = 15_000;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly alipay: AlipayService,
+    private readonly quota: QuotaService,
   ) {}
 
+  /** 读取动态套餐目录（SiteConfig 覆盖默认 PLAN_CATALOG，15s 缓存） */
+  async getCatalogProducts(): Promise<PlanProduct[]> {
+    if (this.catalogCache && Date.now() - this.catalogCache.loadedAt < this.CACHE_TTL_MS) {
+      return this.catalogCache.data;
+    }
+    const row = await this.prisma.siteConfig.findUnique({
+      where: { key: BILLING_PLANS_CONFIG_KEY },
+    });
+    const stored =
+      row && row.value && typeof row.value === "object"
+        ? (row.value as Record<
+            string,
+            Partial<
+              Pick<
+                PlanProduct,
+                | "name"
+                | "amountFen"
+                | "originalAmountFen"
+                | "durationDays"
+                | "badge"
+                | "description"
+                | "enabled"
+              >
+            >
+          >)
+        : {};
+
+    const products = PLAN_CATALOG.map((base) => {
+      const ov = stored[base.code] ?? {};
+      const durationDays =
+        typeof ov.durationDays === "number" && ov.durationDays >= 1
+          ? Math.round(ov.durationDays)
+          : base.durationDays;
+      return {
+        ...base,
+        name: typeof ov.name === "string" && ov.name.trim() ? ov.name.trim() : base.name,
+        amountFen:
+          typeof ov.amountFen === "number" && ov.amountFen >= 1
+            ? Math.round(ov.amountFen)
+            : base.amountFen,
+        originalAmountFen:
+          ov.originalAmountFen === null
+            ? undefined
+            : typeof ov.originalAmountFen === "number" && ov.originalAmountFen >= 1
+              ? Math.round(ov.originalAmountFen)
+              : base.originalAmountFen,
+        durationDays,
+        cycleLabel: `${durationDays} 天`,
+        badge:
+          typeof ov.badge === "string"
+            ? ov.badge.trim() || undefined
+            : base.badge,
+        description:
+          typeof ov.description === "string" && ov.description.trim()
+            ? ov.description.trim()
+            : base.description,
+        enabled: typeof ov.enabled === "boolean" ? ov.enabled : true,
+      };
+    });
+
+    this.catalogCache = { data: products, loadedAt: Date.now() };
+    return products;
+  }
+
+  async getAdminPlansAndQuotas() {
+    const [plans, planLimits] = await Promise.all([
+      this.getCatalogProducts(),
+      this.quota.getAllPlanLimits(),
+    ]);
+    return { plans, planLimits };
+  }
+
+  async saveAdminPlansAndQuotas(input: {
+    plans?: Array<{
+      code: string;
+      name?: string;
+      amountFen?: number;
+      originalAmountFen?: number | null;
+      durationDays?: number;
+      badge?: string;
+      description?: string;
+      enabled?: boolean;
+    }>;
+    planLimits?: Partial<Record<Plan, Partial<PlanLimits>>>;
+  }) {
+    if (Array.isArray(input.plans) && input.plans.length > 0) {
+      const current = await this.getCatalogProducts();
+      const map: Record<string, Record<string, unknown>> = {};
+      for (const p of current) {
+        map[p.code] = {
+          name: p.name,
+          amountFen: p.amountFen,
+          originalAmountFen: p.originalAmountFen ?? null,
+          durationDays: p.durationDays,
+          badge: p.badge ?? "",
+          description: p.description,
+          enabled: p.enabled !== false,
+        };
+      }
+      for (const patch of input.plans) {
+        if (!PLAN_MAP.has(patch.code)) continue;
+        const cur = map[patch.code] ?? {};
+        if (typeof patch.name === "string" && patch.name.trim()) {
+          cur.name = patch.name.trim();
+        }
+        if (typeof patch.amountFen === "number" && Number.isFinite(patch.amountFen) && patch.amountFen >= 1) {
+          cur.amountFen = Math.round(patch.amountFen);
+        }
+        if (patch.originalAmountFen === null) {
+          cur.originalAmountFen = null;
+        } else if (
+          typeof patch.originalAmountFen === "number" &&
+          Number.isFinite(patch.originalAmountFen) &&
+          patch.originalAmountFen >= 1
+        ) {
+          cur.originalAmountFen = Math.round(patch.originalAmountFen);
+        }
+        if (
+          typeof patch.durationDays === "number" &&
+          Number.isFinite(patch.durationDays) &&
+          patch.durationDays >= 1
+        ) {
+          cur.durationDays = Math.min(3650, Math.round(patch.durationDays));
+        }
+        if (typeof patch.badge === "string") {
+          cur.badge = patch.badge.trim();
+        }
+        if (typeof patch.description === "string" && patch.description.trim()) {
+          cur.description = patch.description.trim();
+        }
+        if (typeof patch.enabled === "boolean") {
+          cur.enabled = patch.enabled;
+        }
+        map[patch.code] = cur;
+      }
+
+      await this.prisma.siteConfig.upsert({
+        where: { key: BILLING_PLANS_CONFIG_KEY },
+        update: { value: map as unknown as Prisma.InputJsonValue },
+        create: {
+          key: BILLING_PLANS_CONFIG_KEY,
+          value: map as unknown as Prisma.InputJsonValue,
+        },
+      });
+      this.catalogCache = null;
+    }
+
+    if (input.planLimits && typeof input.planLimits === "object") {
+      await this.quota.savePlanLimits(input.planLimits);
+    }
+
+    return this.getAdminPlansAndQuotas();
+  }
+
   async getPublicCatalog(userId: string) {
-    const [configured, cfg, user] = await Promise.all([
+    const [configured, cfg, user, allPlans, planLimits] = await Promise.all([
       this.alipay.isConfigured(),
       this.alipay.getConfig(),
       this.prisma.user.findUnique({
         where: { id: userId },
         select: { plan: true, planExpiresAt: true },
       }),
+      this.getCatalogProducts(),
+      this.quota.getAllPlanLimits(),
     ]);
 
     const now = Date.now();
@@ -165,16 +333,18 @@ export class BillingService {
         effectivePlan !== "free" && user?.planExpiresAt
           ? user.planExpiresAt.toISOString()
           : null,
-      plans: PLAN_CATALOG,
+      plans: allPlans.filter((p) => p.enabled !== false),
+      planLimits,
     };
   }
 
   async createOrder(userId: string, planCode: string) {
-    const product = PLAN_MAP.get(planCode);
+    const products = await this.getCatalogProducts();
+    const product = products.find((p) => p.code === planCode && p.enabled !== false);
     if (!product) {
       throw new BadRequestException({
         code: "INVALID_PLAN",
-        message: "无效的会员套餐选项",
+        message: "无效或已下架的会员套餐选项",
       });
     }
 

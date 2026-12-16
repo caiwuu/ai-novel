@@ -71,6 +71,13 @@ export class AuthController {
       });
     }
 
+    const rawPlan = (user.plan as "free" | "pro" | "team") ?? "free";
+    const isExpired =
+      rawPlan !== "free" &&
+      user.planExpiresAt &&
+      user.planExpiresAt.getTime() < Date.now();
+    const effectivePlan = isExpired ? "free" : rawPlan;
+
     return {
       id: user.id,
       email: user.email,
@@ -79,7 +86,11 @@ export class AuthController {
       mode,
       ...(mode === "saas"
         ? {
-            plan: (user.plan as "free" | "pro" | "team") ?? "free",
+            plan: effectivePlan,
+            planExpiresAt:
+              effectivePlan !== "free" && user.planExpiresAt
+                ? user.planExpiresAt.toISOString()
+                : null,
             emailVerified: !!user.emailVerifiedAt,
           }
         : {}),

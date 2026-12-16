@@ -1790,8 +1790,15 @@ function UsagePanel() {
       {/* Plan 卡片 */}
       <div className="px-4 py-3 rounded-lg bg-bg border border-border-soft flex items-center gap-3">
         <div className="flex-1 min-w-0">
-          <div className="text-[13px] font-medium">
-            {enforced ? planLabel[data.plan] : "单机模式 · 不限额"}
+          <div className="text-[13px] font-medium flex items-center gap-2 flex-wrap">
+            <span>{enforced ? planLabel[data.plan] : "单机模式 · 不限额"}</span>
+            {enforced && data.plan !== "free" && (
+              <span className="text-[11px] font-normal px-2 py-0.5 rounded-full bg-brand-soft text-brand">
+                {data.planExpiresAt
+                  ? `有效期至 ${data.planExpiresAt.slice(0, 10)}（剩余 ${Math.max(0, Math.ceil((new Date(data.planExpiresAt).getTime() - Date.now()) / 86_400_000))} 天）`
+                  : "永久有效"}
+              </span>
+            )}
           </div>
           <div className="text-[11.5px] text-text-mute mt-0.5">
             周期：今日（{data.asOfDay}） · 本月（{data.asOfMonth}）· 时区 UTC+8
@@ -2248,8 +2255,36 @@ export function UserMenu() {
                 {isSingle ? "单机版" : me?.mode === "saas" ? "云端版" : "—"}
               </span>
             </div>
+            {!isSingle && me?.plan && (
+              <div className="mt-2 pt-2 border-t border-border-soft flex items-center justify-between gap-2 text-[11.5px]">
+                <span className="text-text-soft font-medium">
+                  {me.plan === "pro"
+                    ? "Pro 专业版"
+                    : me.plan === "team"
+                      ? "Max 旗舰版"
+                      : "Free 免费版"}
+                </span>
+                <span className="text-text-mute">
+                  {me.plan === "free"
+                    ? "基础配额"
+                    : me.planExpiresAt
+                      ? `至 ${me.planExpiresAt.slice(0, 10)}（剩 ${Math.max(0, Math.ceil((new Date(me.planExpiresAt).getTime() - Date.now()) / 86_400_000))} 天）`
+                      : "永久有效"}
+                </span>
+              </div>
+            )}
           </div>
           <div className="py-1">
+            {!isSingle && (
+              <UserMenuItem
+                label="会员与订阅"
+                hint={me?.plan && me.plan !== "free" ? "续费 / 升级" : "升级 Pro"}
+                onClick={() => {
+                  setOpen(false);
+                  window.location.assign("/pricing");
+                }}
+              />
+            )}
             {!isSingle && (
               <UserMenuItem
                 label="第三方登录绑定"

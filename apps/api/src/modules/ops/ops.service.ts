@@ -447,6 +447,7 @@ export class OpsService {
             email: true,
             displayName: true,
             plan: true,
+            planExpiresAt: true,
             isSuspended: true,
             passwordHash: true,
             lastSeenAt: true,
@@ -508,6 +509,7 @@ export class OpsService {
         email: u.email,
         displayName: u.displayName,
         plan: u.plan,
+        planExpiresAt: u.planExpiresAt?.toISOString() ?? null,
         isSuspended: u.isSuspended,
         hasPassword: Boolean(u.passwordHash),
         providers: u.accounts.map((a) => a.provider),
@@ -559,6 +561,7 @@ export class OpsService {
         email: true,
         displayName: true,
         plan: true,
+        planExpiresAt: true,
         isSuspended: true,
         passwordHash: true,
         lastSeenAt: true,
@@ -624,6 +627,7 @@ export class OpsService {
         email: user.email,
         displayName: user.displayName,
         plan: user.plan,
+        planExpiresAt: user.planExpiresAt?.toISOString() ?? null,
         isSuspended: user.isSuspended,
         hasPassword: Boolean(user.passwordHash),
         providers: user.accounts.map((a) => ({
@@ -673,7 +677,7 @@ export class OpsService {
 
   async updateUser(
     id: string,
-    patch: { plan?: string; isSuspended?: boolean },
+    patch: { plan?: string; planExpiresAt?: string | null; isSuspended?: boolean },
   ) {
     const existing = await this.prisma.user.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException("用户不存在");
@@ -684,6 +688,20 @@ export class OpsService {
         throw new BadRequestException("无效的套餐类型");
       }
       data.plan = patch.plan;
+      if (patch.plan === "free" && patch.planExpiresAt === undefined) {
+        data.planExpiresAt = null;
+      }
+    }
+    if (patch.planExpiresAt !== undefined) {
+      if (patch.planExpiresAt === null || patch.planExpiresAt === "") {
+        data.planExpiresAt = null;
+      } else {
+        const d = new Date(patch.planExpiresAt);
+        if (Number.isNaN(d.getTime())) {
+          throw new BadRequestException("无效的到期时间格式");
+        }
+        data.planExpiresAt = d;
+      }
     }
     if (typeof patch.isSuspended === "boolean") {
       data.isSuspended = patch.isSuspended;
@@ -692,7 +710,13 @@ export class OpsService {
     const updated = await this.prisma.user.update({
       where: { id },
       data,
-      select: { id: true, email: true, plan: true, isSuspended: true },
+      select: {
+        id: true,
+        email: true,
+        plan: true,
+        planExpiresAt: true,
+        isSuspended: true,
+      },
     });
 
     if (patch.isSuspended === true) {

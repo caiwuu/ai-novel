@@ -371,6 +371,9 @@ export function BillingPanel({ opsFetch }: { opsFetch: OpsFetcher }) {
         </div>
       </div>
 
+      {/* 套餐定价与配额设置 */}
+      <PlansAndQuotasEditor opsFetch={opsFetch} />
+
       {/* 全站订单流水 */}
       <div className="rounded-xl bg-panel border border-border overflow-hidden">
         <div className="px-5 py-3.5 border-b border-border-soft flex flex-wrap items-center justify-between gap-3">
@@ -505,6 +508,361 @@ export function BillingPanel({ opsFetch }: { opsFetch: OpsFetcher }) {
           </table>
         </div>
       </div>
+    </div>
+  );
+}
+
+// =============================================================================
+// 套餐定价与配额上限动态配置
+// =============================================================================
+
+interface EditablePlanItem {
+  code: string;
+  targetPlan: "pro" | "team";
+  name: string;
+  durationDays: number;
+  amountFen: number;
+  originalAmountFen?: number;
+  badge?: string;
+  description: string;
+  enabled?: boolean;
+}
+
+interface PlanLimitsShape {
+  dailyByCategory: {
+    onboarding: number;
+    analysis: number;
+    polish: number;
+    infer: number;
+    tools: number;
+    other: number;
+  };
+  dailyTotal: number;
+  monthlyCostMicroUsd: number;
+}
+
+interface AdminPlansResp {
+  plans: EditablePlanItem[];
+  planLimits: Record<"free" | "pro" | "team", PlanLimitsShape>;
+}
+
+function PlansAndQuotasEditor({ opsFetch }: { opsFetch: OpsFetcher }) {
+  const [plans, setPlans] = useState<EditablePlanItem[]>([]);
+  const [limits, setLimits] = useState<Record<"free" | "pro" | "team", PlanLimitsShape> | null>(
+    null,
+  );
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await opsFetch<AdminPlansResp>("/billing/plans");
+      setPlans(data.plans);
+      setLimits(data.planLimits);
+    } finally {
+      setLoading(false);
+    }
+  }, [opsFetch]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const updatePlan = (code: string, patch: Partial<EditablePlanItem>) => {
+    setPlans((prev) => prev.map((p) => (p.code === code ? { ...p, ...patch } : p)));
+  };
+
+  const updateLimit = (
+    tier: "free" | "pro" | "team",
+    field: "dailyTotal" | "monthlyCostUsd" | keyof PlanLimitsShape["dailyByCategory"],
+    val: number,
+  ) => {
+    setLimits((prev) => {
+      if (!prev) return prev;
+      const cur = prev[tier];
+      if (field === "dailyTotal") {
+        return { ...prev, [tier]: { ...cur, dailyTotal: val } };
+      }
+      if (field === "monthlyCostUsd") {
+        return {
+          ...prev,
+          [tier]: { ...cur, monthlyCostMicroUsd: Math.round(val * 1_000_000) },
+        };
+      }
+      return {
+        ...prev,
+        [tier]: {
+          ...cur,
+          dailyByCategory: { ...cur.dailyByCategory, [field]: val },
+        },
+      };
+    });
+  };
+
+  const handleSave = async () => {
+    if (!limits) return;
+    setSaving(true);
+    setMsg(null);
+    try {
+      const res = await opsFetch<AdminPlansResp>("/billing/plans", {
+        method: "PATCH",
+        body: {
+          plans: plans.map((p) => ({
+            code: p.code,
+            name: p.name,
+            amountFen: p.amountFen,
+            originalAmountFen: p.originalAmountFen ?? null,
+            durationDays: p.durationDays,
+            badge: p.badge ?? "",
+            description: p.description,
+            enabled: p.enabled !== false,
+          })),
+          planLimits: limits,
+        },
+      });
+      setPlans(res.plans);
+      setLimits(res.planLimits);
+      setMsg({ tone: "ok", text: "套餐定价与配额上限已保存并立即热生效（前台 /pricing 与后端配额校验已同步）" });
+    } catch (e) {
+      setMsg({
+        tone: "err",
+        text: e instanceof Error ? e.message : "保存套餐配置失败",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="rounded-xl bg-panel border border-border p-5 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-[14.5px] font-semibold text-text">
+            套餐定价与配额上限设置
+          </h2>
+          <p className="text-[12px] text-text-mute mt-0.5">
+            在此调整各档位价格、有效天数、上下架状态及每日/每月 AI 配额，保存后立即在前台与后端校验热生效。
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={saving || loading}
+          onClick={() => void handleSave()}
+          className="h-9 px-5 rounded-lg bg-brand text-white text-[12.5px] font-medium hover:opacity-90 disabled:opacity-50"
+        >
+          {saving ? "保存中…" : "保存套餐与配额"}
+        </button>
+      </div>
+
+      {msg && (
+        <div
+          className={`px-3.5 py-2.5 rounded-lg text-[12.5px] border ${
+            msg.tone === "ok"
+              ? "bg-success/10 border-success/30 text-success"
+              : "bg-danger/10 border-danger/30 text-danger"
+          }`}
+        >
+          {msg.text}
+        </div>
+      )}
+
+      {loading || !limits ? (
+        <div className="py-8 text-center text-[12.5px] text-text-mute">加载套餐配置中…</div>
+      ) : (
+        <>
+          {/* 1. 订阅商品定价表 */}
+          <div className="space-y-2">
+            <div className="text-[12.5px] font-medium text-text-soft">
+              订阅商品定价（支付宝当面付）
+            </div>
+            <div className="overflow-x-auto border border-border-soft rounded-lg">
+              <table className="w-full text-[12px]">
+                <thead>
+                  <tr className="bg-bg/50 text-text-mute text-left">
+                    <th className="px-3 py-2 font-medium">上架</th>
+                    <th className="px-3 py-2 font-medium">商品名称</th>
+                    <th className="px-3 py-2 font-medium">售价（元）</th>
+                    <th className="px-3 py-2 font-medium">划线原价（元）</th>
+                    <th className="px-3 py-2 font-medium">有效天数</th>
+                    <th className="px-3 py-2 font-medium">角标</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {plans.map((p) => (
+                    <tr key={p.code} className="border-t border-border-soft">
+                      <td className="px-3 py-2">
+                        <Checkbox
+                          checked={p.enabled !== false}
+                          onChange={(checked) => updatePlan(p.code, { enabled: checked })}
+                        />
+                      </td>
+                      <td className="px-3 py-2">
+                        <input
+                          type="text"
+                          value={p.name}
+                          onChange={(e) => updatePlan(p.code, { name: e.target.value })}
+                          className="h-8 w-[170px] px-2.5 rounded-md bg-bg border border-border text-[12px] text-text"
+                        />
+                      </td>
+                      <td className="px-3 py-2">
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          value={(p.amountFen / 100).toFixed(2)}
+                          onChange={(e) => {
+                            const v = Number(e.target.value);
+                            if (Number.isFinite(v) && v >= 0.01) {
+                              updatePlan(p.code, { amountFen: Math.round(v * 100) });
+                            }
+                          }}
+                          className="h-8 w-[90px] px-2 rounded-md bg-bg border border-border text-[12px] tabular-nums text-text"
+                        />
+                      </td>
+                      <td className="px-3 py-2">
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          placeholder="留空不显示"
+                          value={
+                            p.originalAmountFen != null
+                              ? (p.originalAmountFen / 100).toFixed(2)
+                              : ""
+                          }
+                          onChange={(e) => {
+                            const raw = e.target.value.trim();
+                            if (!raw) {
+                              updatePlan(p.code, { originalAmountFen: undefined });
+                              return;
+                            }
+                            const v = Number(raw);
+                            if (Number.isFinite(v) && v > 0) {
+                              updatePlan(p.code, {
+                                originalAmountFen: Math.round(v * 100),
+                              });
+                            }
+                          }}
+                          className="h-8 w-[96px] px-2 rounded-md bg-bg border border-border text-[12px] tabular-nums text-text"
+                        />
+                      </td>
+                      <td className="px-3 py-2">
+                        <input
+                          type="number"
+                          min="1"
+                          max="3650"
+                          value={p.durationDays}
+                          onChange={(e) => {
+                            const v = Number(e.target.value);
+                            if (Number.isFinite(v) && v >= 1) {
+                              updatePlan(p.code, { durationDays: Math.round(v) });
+                            }
+                          }}
+                          className="h-8 w-[76px] px-2 rounded-md bg-bg border border-border text-[12px] tabular-nums text-text"
+                        />
+                      </td>
+                      <td className="px-3 py-2">
+                        <input
+                          type="text"
+                          value={p.badge ?? ""}
+                          placeholder="如 省 ¥8"
+                          onChange={(e) => updatePlan(p.code, { badge: e.target.value })}
+                          className="h-8 w-[120px] px-2 rounded-md bg-bg border border-border text-[12px] text-text"
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* 2. 三档 AI 配额上限表 */}
+          <div className="space-y-2">
+            <div className="text-[12.5px] font-medium text-text-soft">
+              各档位 AI 配额上限（每日调用次 / 每月成本上限 $）
+            </div>
+            <div className="overflow-x-auto border border-border-soft rounded-lg">
+              <table className="w-full text-[12px]">
+                <thead>
+                  <tr className="bg-bg/50 text-text-mute text-left">
+                    <th className="px-3 py-2 font-medium">档位</th>
+                    <th className="px-2 py-2 font-medium">日总上限</th>
+                    <th className="px-2 py-2 font-medium">润色</th>
+                    <th className="px-2 py-2 font-medium">续写/改写</th>
+                    <th className="px-2 py-2 font-medium">体检/分析</th>
+                    <th className="px-2 py-2 font-medium">工具</th>
+                    <th className="px-2 py-2 font-medium">起稿</th>
+                    <th className="px-3 py-2 font-medium">月额度 ($)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(
+                    [
+                      { key: "free", label: "Free 免费版", cls: "text-text-soft" },
+                      { key: "pro", label: "Pro 专业版", cls: "text-brand" },
+                      { key: "team", label: "Max 旗舰版", cls: "text-warn" },
+                    ] as const
+                  ).map((row) => {
+                    const l = limits[row.key];
+                    return (
+                      <tr key={row.key} className="border-t border-border-soft">
+                        <td className={`px-3 py-2 font-medium whitespace-nowrap ${row.cls}`}>
+                          {row.label}
+                        </td>
+                        <td className="px-2 py-2">
+                          <input
+                            type="number"
+                            min="1"
+                            value={l.dailyTotal}
+                            onChange={(e) =>
+                              updateLimit(row.key, "dailyTotal", Number(e.target.value) || 0)
+                            }
+                            className="h-8 w-[76px] px-2 rounded-md bg-bg border border-border tabular-nums text-text"
+                          />
+                        </td>
+                        {(["polish", "infer", "analysis", "tools", "onboarding"] as const).map(
+                          (cat) => (
+                            <td key={cat} className="px-2 py-2">
+                              <input
+                                type="number"
+                                min="-1"
+                                value={l.dailyByCategory[cat]}
+                                onChange={(e) =>
+                                  updateLimit(row.key, cat, Number(e.target.value) || 0)
+                                }
+                                className="h-8 w-[68px] px-2 rounded-md bg-bg border border-border tabular-nums text-text"
+                              />
+                            </td>
+                          ),
+                        )}
+                        <td className="px-3 py-2">
+                          <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            value={Math.round(l.monthlyCostMicroUsd / 1_000_000)}
+                            onChange={(e) =>
+                              updateLimit(
+                                row.key,
+                                "monthlyCostUsd",
+                                Number(e.target.value) || 1,
+                              )
+                            }
+                            className="h-8 w-[76px] px-2 rounded-md bg-bg border border-border tabular-nums text-text"
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -230,6 +230,7 @@ export interface MeResponse {
   mode: "single" | "saas";
   /** SaaS 模式下额外字段 */
   plan?: "free" | "pro" | "team";
+  planExpiresAt?: string | null;
   emailVerified?: boolean;
 }
 
@@ -285,6 +286,7 @@ export interface QuotaCategoryUsage {
 
 export interface QuotaUsageResponse {
   plan: "free" | "pro" | "team";
+  planExpiresAt?: string | null;
   /**
    * 限额是否真的会被执行。单机模式（APP_MODE=single）下 `assertCanCall` 直接放行，
    * 用量照常记录但永远拦不住——此时前端只应展示计数，不能画进度条或告警，

@@ -644,18 +644,29 @@ export function UsersPanel({ opsFetch }: { opsFetch: OpsFetcher }) {
                       </div>
                     </td>
                     <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
-                      <Select
-                        value={u.plan}
-                        disabled={busyId === u.id}
-                        onChange={(nextPlan) => void patchUser(u.id, { plan: nextPlan })}
-                        size="sm"
-                        className="w-[88px]"
-                        options={[
-                          { value: "free", label: "Free" },
-                          { value: "pro", label: "Pro" },
-                          { value: "team", label: "Max" },
-                        ]}
-                      />
+                      <div className="space-y-1">
+                        <Select
+                          value={u.plan}
+                          disabled={busyId === u.id}
+                          onChange={(nextPlan) => void patchUser(u.id, { plan: nextPlan })}
+                          size="sm"
+                          className="w-[88px]"
+                          options={[
+                            { value: "free", label: "Free" },
+                            { value: "pro", label: "Pro" },
+                            { value: "team", label: "Max" },
+                          ]}
+                        />
+                        {u.plan !== "free" && (
+                          <div className="text-[10.5px] text-text-mute whitespace-nowrap">
+                            {u.planExpiresAt
+                              ? new Date(u.planExpiresAt).getTime() < Date.now()
+                                ? "已过期"
+                                : `至 ${u.planExpiresAt.slice(0, 10)}`
+                              : "永久"}
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td className="px-3 py-3 text-right tabular-nums text-text-soft whitespace-nowrap">
                       {u.worksCount} / {u.chaptersCount}
@@ -861,7 +872,7 @@ function UserDetailDrawer({
                     size="sm"
                     className="w-[100px]"
                     onChange={(p) =>
-                      void runAction(`已切换为 ${p.toUpperCase()} 套餐`, () =>
+                      void runAction(`已切换为 ${p === "team" ? "MAX" : p.toUpperCase()} 套餐`, () =>
                         opsFetch(`/users/${encodeURIComponent(userId)}`, {
                           method: "PATCH",
                           body: { plan: p },
@@ -875,6 +886,69 @@ function UserDetailDrawer({
                     ]}
                   />
                 </div>
+                {detail.user.plan !== "free" && (
+                  <div className="space-y-1.5 text-[12px]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-text-mute">会员到期时间</span>
+                      <span className="text-text font-medium tabular-nums">
+                        {detail.user.planExpiresAt
+                          ? `${detail.user.planExpiresAt.slice(0, 10)}（${
+                              new Date(detail.user.planExpiresAt).getTime() < Date.now()
+                                ? "已过期"
+                                : `剩 ${Math.ceil((new Date(detail.user.planExpiresAt).getTime() - Date.now()) / 86_400_000)} 天`
+                            }）`
+                          : "永久有效"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                      {[
+                        { label: "+30天", days: 30 },
+                        { label: "+90天", days: 90 },
+                        { label: "+365天", days: 365 },
+                      ].map((opt) => (
+                        <button
+                          key={opt.days}
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            const base =
+                              detail.user.planExpiresAt &&
+                              new Date(detail.user.planExpiresAt).getTime() > Date.now()
+                                ? new Date(detail.user.planExpiresAt).getTime()
+                                : Date.now();
+                            const nextIso = new Date(
+                              base + opt.days * 86_400_000,
+                            ).toISOString();
+                            void runAction(`已延长 ${opt.days} 天会员有效期`, () =>
+                              opsFetch(`/users/${encodeURIComponent(userId)}`, {
+                                method: "PATCH",
+                                body: { planExpiresAt: nextIso },
+                              }),
+                            );
+                          }}
+                          className="px-2 h-6 rounded border border-border bg-panel text-[11px] text-text-soft hover:text-brand hover:border-brand disabled:opacity-50"
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void runAction("已设为永久有效", () =>
+                            opsFetch(`/users/${encodeURIComponent(userId)}`, {
+                              method: "PATCH",
+                              body: { planExpiresAt: null },
+                            }),
+                          )
+                        }
+                        className="px-2 h-6 rounded border border-border bg-panel text-[11px] text-text-soft hover:text-success hover:border-success disabled:opacity-50"
+                      >
+                        设为永久
+                      </button>
+                    </div>
+                  </div>
+                )}
                 <div className="flex items-center justify-between text-[12.5px]">
                   <span className="text-text-mute">活跃设备会话</span>
                   <span className="text-text tabular-nums">{detail.user.activeSessions} 台</span>

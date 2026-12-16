@@ -130,7 +130,7 @@ export class OpsController {
     @Param("hash") hash: string,
     @Param("id") id: string,
     @Req() req: Request,
-    @Body() body: { plan?: string; isSuspended?: boolean },
+    @Body() body: { plan?: string; planExpiresAt?: string | null; isSuspended?: boolean },
   ) {
     this.assertAccess(hash, req);
     return this.ops.updateUser(id, body);
@@ -291,5 +291,20 @@ export class OpsController {
   async testAlipayConfig(@Param("hash") hash: string, @Req() req: Request) {
     this.assertAccess(hash, req);
     return this.alipay.testConnectivity();
+  }
+
+  @Get("billing/plans")
+  async getBillingPlans(@Param("hash") hash: string, @Req() req: Request) {
+    this.assertAccess(hash, req);
+    return this.billing.getAdminPlansAndQuotas();
+  }
+
+  @Patch("billing/plans")
+  async saveBillingPlans(@Param("hash") hash: string, @Req() req: Request) {
+    this.assertAccess(hash, req);
+    const body = (req.body && typeof req.body === "object"
+      ? req.body
+      : {}) as Record<string, unknown>;
+    return this.billing.saveAdminPlansAndQuotas(body as Parameters<BillingService["saveAdminPlansAndQuotas"]>[0]);
   }
 }

@@ -78,6 +78,7 @@ export interface UserRow {
   email: string;
   displayName: string | null;
   plan: string;
+  planExpiresAt: string | null;
   isSuspended: boolean;
   hasPassword: boolean;
   providers: string[];
@@ -105,6 +106,7 @@ export interface UserDetailResp {
     email: string;
     displayName: string | null;
     plan: string;
+    planExpiresAt: string | null;
     isSuspended: boolean;
     hasPassword: boolean;
     providers: Array<{ provider: string; createdAt: string }>;

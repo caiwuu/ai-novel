@@ -16,16 +16,19 @@
  */
 import { Injectable, ForbiddenException, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { Prisma } from "@prisma/client";
 import { ERROR_CODES, type AICategory } from "@ai-novel/shared";
 import { PrismaService } from "../../prisma/prisma.service";
+
+const PLAN_LIMITS_CONFIG_KEY = "plan_limits";
 
 // =============================================================================
 // 配额策略表
 // =============================================================================
 
-type Plan = "free" | "pro" | "team";
+export type Plan = "free" | "pro" | "team";
 
-interface PlanLimits {
+export interface PlanLimits {
   /** 每日按 category 限制；-1 表示无限 */
   dailyByCategory: Record<AICategory, number>;
   /** 每日总调用上限（兜底，避免某个 category 全部转移到 other 后绕过） */
@@ -140,6 +143,8 @@ export function monthBucket(now: Date = new Date()): string {
 @Injectable()
 export class QuotaService {
   private readonly logger = new Logger("QuotaService");
+  private limitsCache: { data: Record<Plan, PlanLimits>; loadedAt: number } | null = null;
+  private readonly CACHE_TTL_MS = 15_000;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -150,17 +155,130 @@ export class QuotaService {
     return this.config.get<string>("APP_MODE", "single") === "saas";
   }
 
-  private async getPlan(userId: string): Promise<Plan> {
+  /** 读取动态配额表（SiteConfig 覆盖默认 PLAN_LIMITS，15s 内存缓存） */
+  async getAllPlanLimits(): Promise<Record<Plan, PlanLimits>> {
+    if (this.limitsCache && Date.now() - this.limitsCache.loadedAt < this.CACHE_TTL_MS) {
+      return this.limitsCache.data;
+    }
+
+    const row = await this.prisma.siteConfig.findUnique({
+      where: { key: PLAN_LIMITS_CONFIG_KEY },
+    });
+    const stored =
+      row && row.value && typeof row.value === "object"
+        ? (row.value as Partial<Record<Plan, Partial<PlanLimits>>>)
+        : {};
+
+    const merged = {} as Record<Plan, PlanLimits>;
+    for (const plan of ["free", "pro", "team"] as Plan[]) {
+      const base = PLAN_LIMITS[plan];
+      const ov = stored[plan] ?? {};
+      merged[plan] = {
+        dailyTotal:
+          typeof ov.dailyTotal === "number" && Number.isFinite(ov.dailyTotal)
+            ? Math.max(0, Math.round(ov.dailyTotal))
+            : base.dailyTotal,
+        monthlyCostMicroUsd:
+          typeof ov.monthlyCostMicroUsd === "number" &&
+          Number.isFinite(ov.monthlyCostMicroUsd)
+            ? Math.max(0, Math.round(ov.monthlyCostMicroUsd))
+            : base.monthlyCostMicroUsd,
+        dailyByCategory: {
+          onboarding:
+            typeof ov.dailyByCategory?.onboarding === "number"
+              ? Math.round(ov.dailyByCategory.onboarding)
+              : base.dailyByCategory.onboarding,
+          analysis:
+            typeof ov.dailyByCategory?.analysis === "number"
+              ? Math.round(ov.dailyByCategory.analysis)
+              : base.dailyByCategory.analysis,
+          polish:
+            typeof ov.dailyByCategory?.polish === "number"
+              ? Math.round(ov.dailyByCategory.polish)
+              : base.dailyByCategory.polish,
+          infer:
+            typeof ov.dailyByCategory?.infer === "number"
+              ? Math.round(ov.dailyByCategory.infer)
+              : base.dailyByCategory.infer,
+          tools:
+            typeof ov.dailyByCategory?.tools === "number"
+              ? Math.round(ov.dailyByCategory.tools)
+              : base.dailyByCategory.tools,
+          other:
+            typeof ov.dailyByCategory?.other === "number"
+              ? Math.round(ov.dailyByCategory.other)
+              : base.dailyByCategory.other,
+        },
+      };
+    }
+
+    this.limitsCache = { data: merged, loadedAt: Date.now() };
+    return merged;
+  }
+
+  async savePlanLimits(
+    patch: Partial<Record<Plan, Partial<PlanLimits>>>,
+  ): Promise<Record<Plan, PlanLimits>> {
+    const current = await this.getAllPlanLimits();
+    const next = { ...current };
+    for (const plan of ["free", "pro", "team"] as Plan[]) {
+      const p = patch[plan];
+      if (!p) continue;
+      next[plan] = {
+        dailyTotal:
+          typeof p.dailyTotal === "number" && Number.isFinite(p.dailyTotal)
+            ? Math.max(1, Math.round(p.dailyTotal))
+            : current[plan].dailyTotal,
+        monthlyCostMicroUsd:
+          typeof p.monthlyCostMicroUsd === "number" &&
+          Number.isFinite(p.monthlyCostMicroUsd)
+            ? Math.max(100_000, Math.round(p.monthlyCostMicroUsd))
+            : current[plan].monthlyCostMicroUsd,
+        dailyByCategory: {
+          ...current[plan].dailyByCategory,
+          ...(p.dailyByCategory
+            ? Object.fromEntries(
+                Object.entries(p.dailyByCategory).map(([k, v]) => [
+                  k,
+                  typeof v === "number" && Number.isFinite(v)
+                    ? Math.max(-1, Math.round(v))
+                    : current[plan].dailyByCategory[k as AICategory],
+                ]),
+              )
+            : {}),
+        },
+      };
+    }
+
+    await this.prisma.siteConfig.upsert({
+      where: { key: PLAN_LIMITS_CONFIG_KEY },
+      update: { value: next as unknown as Prisma.InputJsonValue },
+      create: {
+        key: PLAN_LIMITS_CONFIG_KEY,
+        value: next as unknown as Prisma.InputJsonValue,
+      },
+    });
+    this.limitsCache = null;
+    return this.getAllPlanLimits();
+  }
+
+  private async getPlanInfo(
+    userId: string,
+  ): Promise<{ plan: Plan; planExpiresAt: string | null }> {
     const u = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { plan: true, planExpiresAt: true },
     });
     const p = (u?.plan as Plan) ?? "free";
-    if (!PLAN_LIMITS[p]) return "free";
+    if (!PLAN_LIMITS[p]) return { plan: "free", planExpiresAt: null };
     if (p !== "free" && u?.planExpiresAt && u.planExpiresAt.getTime() < Date.now()) {
-      return "free";
+      return { plan: "free", planExpiresAt: null };
     }
-    return p;
+    return {
+      plan: p,
+      planExpiresAt:
+        p !== "free" && u?.planExpiresAt ? u.planExpiresAt.toISOString() : null,
+    };
   }
 
   // -------------------------------------------------------------------------
@@ -179,8 +297,11 @@ export class QuotaService {
     if (!this.isSaas()) return;
 
     const cat = mapDbCategoryToAICategory(dbCategory);
-    const plan = await this.getPlan(userId);
-    const limits = PLAN_LIMITS[plan];
+    const [{ plan }, allLimits] = await Promise.all([
+      this.getPlanInfo(userId),
+      this.getAllPlanLimits(),
+    ]);
+    const limits = allLimits[plan];
     const today = dayBucket();
     const month = monthBucket();
 
@@ -278,8 +399,11 @@ export class QuotaService {
   async getUsage(userId: string) {
     const today = dayBucket();
     const month = monthBucket();
-    const plan = await this.getPlan(userId);
-    const limits = PLAN_LIMITS[plan];
+    const [{ plan, planExpiresAt }, allLimits] = await Promise.all([
+      this.getPlanInfo(userId),
+      this.getAllPlanLimits(),
+    ]);
+    const limits = allLimits[plan];
 
     const [dayRow, monthRow] = await Promise.all([
       this.prisma.userQuota.findUnique({
@@ -308,6 +432,7 @@ export class QuotaService {
 
     return {
       plan,
+      planExpiresAt,
       // single 模式下 assertCanCall 直接放行，限额只是展示用的参考值
       enforced: this.isSaas(),
       today: {

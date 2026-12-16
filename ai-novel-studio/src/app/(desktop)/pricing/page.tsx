@@ -18,12 +18,26 @@ interface PlanProduct {
   features: string[];
 }
 
+interface PlanLimits {
+  dailyByCategory: {
+    onboarding: number;
+    analysis: number;
+    polish: number;
+    infer: number;
+    tools: number;
+    other: number;
+  };
+  dailyTotal: number;
+  monthlyCostMicroUsd: number;
+}
+
 interface CatalogResp {
   paymentEnabled: boolean;
   sandbox: boolean;
   currentPlan: string;
   planExpiresAt: string | null;
   plans: PlanProduct[];
+  planLimits?: Record<"free" | "pro" | "team", PlanLimits>;
 }
 
 interface OrderDTO {
@@ -255,9 +269,11 @@ export default function PricingPage() {
               <div className="text-[11px] text-text-mute">当前套餐</div>
               <div className="text-[14px] font-semibold text-text flex items-center gap-2">
                 <span>{PLAN_NAMES[catalog.currentPlan] ?? catalog.currentPlan}</span>
-                {catalog.planExpiresAt && (
+                {catalog.currentPlan !== "free" && (
                   <span className="text-[11.5px] font-normal text-brand bg-brand-soft px-2 py-0.5 rounded-full">
-                    有效期至 {catalog.planExpiresAt.slice(0, 10)}
+                    {catalog.planExpiresAt
+                      ? `有效期至 ${catalog.planExpiresAt.slice(0, 10)}（剩余 ${Math.max(0, Math.ceil((new Date(catalog.planExpiresAt).getTime() - Date.now()) / 86_400_000))} 天）`
+                      : "永久有效"}
                   </span>
                 )}
               </div>
@@ -510,15 +526,22 @@ export default function PricingPage() {
               </tr>
             </thead>
             <tbody className="tabular-nums">
-              {[
-                ["每日 AI 总调用上限", "60 次", "700 次", "3,000 次"],
-                ["每日润色", "30 次", "300 次", "1,500 次"],
-                ["每日续写 / 改写 / 灵感", "5 次", "50 次", "200 次"],
-                ["每日章节体检 / 全书分析", "10 次", "100 次", "400 次"],
-                ["每日工作台工具", "20 次", "200 次", "1,000 次"],
-                ["每日新建起稿引导", "5 次", "50 次", "200 次"],
-                ["每月 AI 成本上限", "$1", "$20", "$100"],
-              ].map(([label, free, pro, max]) => (
+              {(() => {
+                const l = catalog?.planLimits;
+                const fmt = (n: number | undefined, fallback: string) =>
+                  n === undefined ? fallback : n === -1 ? "不限" : `${n.toLocaleString()} 次`;
+                const fmtUsd = (u: number | undefined, fallback: string) =>
+                  u === undefined ? fallback : `$${(u / 1_000_000).toFixed(0)}`;
+                return [
+                  ["每日 AI 总调用上限", fmt(l?.free.dailyTotal, "60 次"), fmt(l?.pro.dailyTotal, "700 次"), fmt(l?.team.dailyTotal, "3,000 次")],
+                  ["每日润色", fmt(l?.free.dailyByCategory.polish, "30 次"), fmt(l?.pro.dailyByCategory.polish, "300 次"), fmt(l?.team.dailyByCategory.polish, "1,500 次")],
+                  ["每日续写 / 改写 / 灵感", fmt(l?.free.dailyByCategory.infer, "5 次"), fmt(l?.pro.dailyByCategory.infer, "50 次"), fmt(l?.team.dailyByCategory.infer, "200 次")],
+                  ["每日章节体检 / 全书分析", fmt(l?.free.dailyByCategory.analysis, "10 次"), fmt(l?.pro.dailyByCategory.analysis, "100 次"), fmt(l?.team.dailyByCategory.analysis, "400 次")],
+                  ["每日工作台工具", fmt(l?.free.dailyByCategory.tools, "20 次"), fmt(l?.pro.dailyByCategory.tools, "200 次"), fmt(l?.team.dailyByCategory.tools, "1,000 次")],
+                  ["每日新建起稿引导", fmt(l?.free.dailyByCategory.onboarding, "5 次"), fmt(l?.pro.dailyByCategory.onboarding, "50 次"), fmt(l?.team.dailyByCategory.onboarding, "200 次")],
+                  ["每月 AI 成本上限", fmtUsd(l?.free.monthlyCostMicroUsd, "$1"), fmtUsd(l?.pro.monthlyCostMicroUsd, "$20"), fmtUsd(l?.team.monthlyCostMicroUsd, "$100")],
+                ];
+              })().map(([label, free, pro, max]) => (
                 <tr key={label} className="border-t border-border-soft">
                   <td className="px-5 py-2.5 text-text">{label}</td>
                   <td className="px-4 py-2.5 text-text-soft">{free}</td>
