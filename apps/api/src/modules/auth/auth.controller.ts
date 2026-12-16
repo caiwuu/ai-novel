@@ -105,7 +105,7 @@ export class AuthController {
 
   @Public()
   @Get("challenge")
-  challenge() {
+  async challenge() {
     return this.authGuard.issueChallenge();
   }
 
@@ -122,7 +122,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<{ id: string; email: string; user: AuthSuccessResponse["user"] }> {
     this.assertSaasMode();
-    await this.authGuard.verifyProof(dto);
+    await this.authGuard.verifyProof(dto, req.ip);
     const u = await this.authService.register(dto);
     // 注册成功后直接签发会话 cookie，避免前端再二次触发登录验证码
     const session = await this.authService.login({
@@ -160,7 +160,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthSuccessResponse> {
     this.assertSaasMode();
-    await this.authGuard.verifyProof(dto);
+    await this.authGuard.verifyProof(dto, req.ip);
     const r = await this.authService.login({
       email: dto.email,
       password: dto.password,

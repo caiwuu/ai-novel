@@ -239,16 +239,15 @@ export interface AuthChallengeResponse {
   active: boolean;
   challenge?: string;
   difficulty?: number;
-  targetPercent?: number;
   ttl?: number;
+  /** 已配置并启用 Cloudflare Turnstile 时返回，前端据此渲染官方验证组件 */
+  turnstileSiteKey?: string;
 }
 
 export interface AuthChallengeProof {
   challenge?: string;
   powSolution?: string;
-  sliderPercent?: number;
-  sliderDurationMs?: number;
-  sliderMoves?: number;
+  turnstileToken?: string;
 }
 
 export interface RegisterRequest extends AuthChallengeProof {

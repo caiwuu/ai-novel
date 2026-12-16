@@ -305,7 +305,7 @@ function LoginForm({
       return;
     }
     if (!proof) {
-      setError("请先完成滑块安全验证");
+      setError("请先完成安全验证");
       return;
     }
     setError(null);
@@ -462,7 +462,7 @@ function RegisterForm({
       return;
     }
     if (!proof) {
-      setError("请先完成滑块安全验证");
+      setError("请先完成安全验证");
       return;
     }
     setError(null);

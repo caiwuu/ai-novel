@@ -1878,13 +1878,191 @@ export function SiteSettingsPanel({ opsFetch }: { opsFetch: OpsFetcher }) {
               </tr>
               <tr>
                 <td className="py-2 font-medium text-warn">Max</td>
-                <td className="py-2 text-right tabular-nums">2,400 次/天</td>
-                <td className="py-2 text-right tabular-nums">$40 / 月</td>
+                <td className="py-2 text-right tabular-nums">3,000 次/天</td>
+                <td className="py-2 text-right tabular-nums">$100 / 月</td>
               </tr>
             </tbody>
           </table>
         </div>
+
+        <SecuritySettingsCard opsFetch={opsFetch} />
       </div>
+    </div>
+  );
+}
+
+function SecuritySettingsCard({ opsFetch }: { opsFetch: OpsFetcher }) {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [powEnabled, setPowEnabled] = useState(true);
+  const [powDifficulty, setPowDifficulty] = useState("18");
+  const [turnstileEnabled, setTurnstileEnabled] = useState(true);
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState("");
+  const [turnstileSecretKey, setTurnstileSecretKey] = useState("");
+  const [configured, setConfigured] = useState(false);
+  const [secretPreview, setSecretPreview] = useState("");
+  const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const d = await opsFetch<{
+        powEnabled: boolean;
+        powDifficulty: number;
+        turnstileEnabled: boolean;
+        turnstileConfigured: boolean;
+        turnstileSiteKey: string;
+        hasTurnstileSecret: boolean;
+        turnstileSecretPreview: string;
+      }>("/settings/security");
+      setPowEnabled(d.powEnabled);
+      setPowDifficulty(String(d.powDifficulty));
+      setTurnstileEnabled(d.turnstileEnabled);
+      setTurnstileSiteKey(d.turnstileSiteKey);
+      setConfigured(d.turnstileConfigured);
+      setSecretPreview(d.hasTurnstileSecret ? d.turnstileSecretPreview : "");
+    } finally {
+      setLoading(false);
+    }
+  }, [opsFetch]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const handleSave = async () => {
+    setSaving(true);
+    setMsg(null);
+    try {
+      const d = await opsFetch<{
+        turnstileConfigured: boolean;
+        hasTurnstileSecret: boolean;
+        turnstileSecretPreview: string;
+      }>("/settings/security", {
+        method: "PATCH",
+        body: {
+          powEnabled,
+          powDifficulty: Number(powDifficulty) || 18,
+          turnstileEnabled,
+          turnstileSiteKey: turnstileSiteKey.trim(),
+          turnstileSecretKey: turnstileSecretKey.trim() || undefined,
+        },
+      });
+      setTurnstileSecretKey("");
+      setConfigured(d.turnstileConfigured);
+      setSecretPreview(d.hasTurnstileSecret ? d.turnstileSecretPreview : "");
+      setMsg({ tone: "ok", text: "登录与注册安全验证配置已保存并热生效" });
+    } catch (e) {
+      setMsg({
+        tone: "err",
+        text: e instanceof Error ? e.message : "保存失败",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="bg-panel border border-border rounded-xl p-5 space-y-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[14px] font-semibold text-text">
+          登录 / 注册防刷验证
+        </h2>
+        <span
+          className={`text-[10.5px] px-2 py-0.5 rounded-full ${
+            configured
+              ? "bg-success/15 text-success"
+              : "bg-bg border border-border text-text-mute"
+          }`}
+        >
+          {configured ? "Turnstile + PoW" : powEnabled ? "仅 PoW 生效" : "未开启"}
+        </span>
+      </div>
+
+      {msg && (
+        <div
+          className={`px-3 py-2 rounded-lg text-[12px] border ${
+            msg.tone === "ok"
+              ? "bg-success/10 border-success/30 text-success"
+              : "bg-danger/10 border-danger/30 text-danger"
+          }`}
+        >
+          {msg.text}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="py-4 text-[12px] text-text-mute text-center">加载中…</div>
+      ) : (
+        <div className="space-y-3 text-[12px]">
+          <div className="flex items-center justify-between gap-3">
+            <label className="inline-flex items-center gap-2 cursor-pointer text-text">
+              <Checkbox checked={powEnabled} onChange={setPowEnabled} />
+              <span>工作量证明（PoW）</span>
+            </label>
+            <div className="flex items-center gap-1.5">
+              <span className="text-text-mute">难度</span>
+              <input
+                type="number"
+                min={12}
+                max={24}
+                value={powDifficulty}
+                onChange={(e) => setPowDifficulty(e.target.value)}
+                className="w-16 h-7 px-2 rounded-md bg-bg border border-border text-[12px] tabular-nums text-text"
+              />
+              <span className="text-text-mute">bit</span>
+            </div>
+          </div>
+
+          <div className="pt-2 border-t border-border-soft space-y-2.5">
+            <label className="inline-flex items-center gap-2 cursor-pointer text-text">
+              <Checkbox
+                checked={turnstileEnabled}
+                onChange={setTurnstileEnabled}
+              />
+              <span>启用 Cloudflare Turnstile 人机验证</span>
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-[11.5px] text-text-mute">
+                Turnstile Site Key（客户端公钥）
+              </span>
+              <input
+                type="text"
+                value={turnstileSiteKey}
+                onChange={(e) => setTurnstileSiteKey(e.target.value)}
+                placeholder="0x4AAAAAAA..."
+                className="w-full h-8 px-2.5 rounded-lg bg-bg border border-border text-[11.5px] font-mono text-text"
+              />
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-[11.5px] text-text-mute flex items-center justify-between">
+                <span>Turnstile Secret Key（服务端私钥）</span>
+                {secretPreview && (
+                  <span className="text-success font-mono">{secretPreview}</span>
+                )}
+              </span>
+              <input
+                type="password"
+                value={turnstileSecretKey}
+                onChange={(e) => setTurnstileSecretKey(e.target.value)}
+                placeholder="留空则保留当前已存 Secret Key"
+                className="w-full h-8 px-2.5 rounded-lg bg-bg border border-border text-[11.5px] font-mono text-text"
+              />
+            </label>
+          </div>
+
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void handleSave()}
+            className="w-full h-8 rounded-lg bg-brand text-white text-[12px] font-medium hover:opacity-90 disabled:opacity-50"
+          >
+            {saving ? "保存中…" : "保存防刷配置"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

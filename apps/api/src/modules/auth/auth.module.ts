@@ -19,6 +19,6 @@ import { OAuthProviderRegistry } from "./oauth/providers";
   imports: [ConfigModule],
   controllers: [AuthController, OAuthController],
   providers: [AuthService, AuthGuardService, JwtAuthService, OAuthService, OAuthProviderRegistry],
-  exports: [JwtAuthService],
+  exports: [JwtAuthService, AuthGuardService],
 })
 export class AuthModule {}

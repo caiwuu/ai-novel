@@ -16,6 +16,7 @@ import * as crypto from "node:crypto";
 import { Public } from "../../common/tenant.guard";
 import { ACCESS_COOKIE } from "../auth/cookies";
 import { JwtAuthService } from "../auth/jwt.service";
+import { AuthGuardService } from "../auth/auth-guard.service";
 import { AlipayService } from "../billing/alipay.service";
 import { BillingService } from "../billing/billing.service";
 import { OpsService, type SiteSettingsData } from "./ops.service";
@@ -39,6 +40,7 @@ export class OpsController {
     private readonly ops: OpsService,
     private readonly billing: BillingService,
     private readonly alipay: AlipayService,
+    private readonly authGuard: AuthGuardService,
   ) {}
 
   private assertAccess(
@@ -225,6 +227,42 @@ export class OpsController {
     this.assertAccess(hash, req);
     const settings = await this.ops.updateSiteSettings(body);
     return { settings };
+  }
+
+  @Get("settings/security")
+  async getSecuritySettings(@Param("hash") hash: string, @Req() req: Request) {
+    this.assertAccess(hash, req);
+    return this.authGuard.getMaskedSecurityConfig();
+  }
+
+  @Patch("settings/security")
+  async updateSecuritySettings(@Param("hash") hash: string, @Req() req: Request) {
+    this.assertAccess(hash, req);
+    const body = (req.body && typeof req.body === "object"
+      ? req.body
+      : {}) as Record<string, unknown>;
+    return this.authGuard.saveSecurityConfig({
+      powEnabled:
+        typeof body.powEnabled === "boolean" ? body.powEnabled : undefined,
+      powDifficulty:
+        typeof body.powDifficulty === "number"
+          ? body.powDifficulty
+          : typeof body.powDifficulty === "string" && body.powDifficulty
+            ? Number(body.powDifficulty)
+            : undefined,
+      turnstileEnabled:
+        typeof body.turnstileEnabled === "boolean"
+          ? body.turnstileEnabled
+          : undefined,
+      turnstileSiteKey:
+        typeof body.turnstileSiteKey === "string"
+          ? body.turnstileSiteKey
+          : undefined,
+      turnstileSecretKey:
+        typeof body.turnstileSecretKey === "string"
+          ? body.turnstileSecretKey
+          : undefined,
+    });
   }
 
   // =========================================================================

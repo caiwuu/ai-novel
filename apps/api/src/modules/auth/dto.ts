@@ -1,7 +1,6 @@
 import {
   IsBoolean,
   IsEmail,
-  IsNumber,
   IsOptional,
   IsString,
   MaxLength,
@@ -20,16 +19,9 @@ class ChallengeProofDto {
   powSolution?: string;
 
   @IsOptional()
-  @IsNumber()
-  sliderPercent?: number;
-
-  @IsOptional()
-  @IsNumber()
-  sliderDurationMs?: number;
-
-  @IsOptional()
-  @IsNumber()
-  sliderMoves?: number;
+  @IsString()
+  @MaxLength(4096)
+  turnstileToken?: string;
 }
 
 export class RegisterDto extends ChallengeProofDto {

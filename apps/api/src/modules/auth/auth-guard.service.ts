@@ -1,24 +1,52 @@
 /**
- * 登录 / 注册反自动化防护：工作量证明（PoW）+ 滑块人机验证 + Redis 一次性防重放。
+ * 登录 / 注册反自动化防护：Cloudflare Turnstile + 工作量证明（PoW）+ Redis 防重放。
  *
- * 参考 /Users/caiwu/code/outlookEmail/pow_guard.py：
- * - 无状态签发：challenge = `${nonce}.${ts}.${difficulty}.${targetPercent}.${sig}`
- *   使用 APP_SECRET 做 HMAC-SHA256 签名，防伪造、防篡改难度或滑块目标位。
- * - fail-closed：SaaS 模式下开启后，缺失 / 签名非法 / 过期 / 难度不达标 / 滑块偏离 /
- *   耗时异常 / 重放一律拒绝（400 AUTH_CHALLENGE_FAILED）。
- * - 一次性消费：使用 Redis `SET key 1 EX 360 NX` 原子防重放（Redis 不可用时退化为内存 Set）。
+ * 互补双层设计（参考 /Users/caiwu/code/outlookEmail/pow_guard.py）：
+ * 1) 工作量证明（PoW，fail-closed）：无状态 HMAC 签发 + WebCrypto 求解 + Redis 一次性防重放。
+ * 2) Cloudflare Turnstile（官方成熟人机验证）：前端加载官方 Turnstile Widget，后端调
+ *    siteverify 验票；若 Cloudflare 网络超时则 fail-open（此时 PoW 仍保持 fail-closed 拦截）。
+ *
+ * 配置持久化在 SiteConfig(key="security_config")，后台可热更新，环境变量兜底：
+ *   AUTH_POW_ENABLED / AUTH_POW_DIFFICULTY / TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY
  */
 import * as crypto from "node:crypto";
-import { BadRequestException, Injectable, Logger, OnModuleDestroy } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+} from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { Prisma } from "@prisma/client";
 import Redis from "ioredis";
 import type { AuthChallengeProof, AuthChallengeResponse } from "@ai-novel/shared";
+import { PrismaService } from "../../prisma/prisma.service";
 
+const SECURITY_CONFIG_KEY = "security_config";
 const CHALLENGE_TTL_SEC = 300;
 const MIN_DIFFICULTY = 12;
 const MAX_DIFFICULTY = 24;
 const DEFAULT_DIFFICULTY = 18;
-const SLIDER_TOLERANCE = 6; // ±6% 容差
+const TURNSTILE_VERIFY_URL =
+  "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+
+export interface SecurityConfigData {
+  powEnabled: boolean;
+  powDifficulty: number;
+  turnstileEnabled: boolean;
+  turnstileSiteKey: string;
+  turnstileSecretKey: string;
+}
+
+export interface MaskedSecurityConfig {
+  powEnabled: boolean;
+  powDifficulty: number;
+  turnstileEnabled: boolean;
+  turnstileConfigured: boolean;
+  turnstileSiteKey: string;
+  hasTurnstileSecret: boolean;
+  turnstileSecretPreview: string;
+}
 
 function leadingZeroBits(buf: Buffer): number {
   let bits = 0;
@@ -27,7 +55,6 @@ function leadingZeroBits(buf: Buffer): number {
       bits += 8;
       continue;
     }
-    // 找最高位 1 的位置
     let mask = 0x80;
     while ((byte & mask) === 0 && mask > 0) {
       bits += 1;
@@ -45,14 +72,25 @@ function safeEqualHex(a: string, b: string): boolean {
   return crypto.timingSafeEqual(ba, bb);
 }
 
+function maskSecret(val: string): string {
+  const s = (val ?? "").trim();
+  if (!s) return "";
+  if (s.length <= 10) return "****";
+  return `${s.slice(0, 6)}…${s.slice(-4)}`;
+}
+
 @Injectable()
 export class AuthGuardService implements OnModuleDestroy {
   private readonly logger = new Logger("AuthGuardService");
   private redis: Redis | null = null;
-  /** Redis 不可用时的内存防重放兜底（nonce -> expiresAtMs） */
   private readonly memoryUsed = new Map<string, number>();
+  private cfgCache: { data: SecurityConfigData; loadedAt: number } | null = null;
+  private readonly CACHE_TTL_MS = 15_000;
 
-  constructor(private readonly config: ConfigService) {
+  constructor(
+    private readonly config: ConfigService,
+    private readonly prisma: PrismaService,
+  ) {
     const redisUrl = this.config.get<string>("REDIS_URL");
     if (redisUrl) {
       this.redis = new Redis(redisUrl, {
@@ -72,47 +110,171 @@ export class AuthGuardService implements OnModuleDestroy {
     }
   }
 
-  isEnabled(): boolean {
-    const mode = this.config.get<string>("APP_MODE", "single");
-    if (mode !== "saas") return false;
-    return this.config.get<string>("AUTH_POW_ENABLED", "1") !== "0";
-  }
-
-  private getDifficulty(): number {
-    const raw = Number(this.config.get<string>("AUTH_POW_DIFFICULTY", String(DEFAULT_DIFFICULTY)));
-    if (!Number.isFinite(raw)) return DEFAULT_DIFFICULTY;
-    return Math.max(MIN_DIFFICULTY, Math.min(MAX_DIFFICULTY, Math.round(raw)));
+  private isSaas(): boolean {
+    return this.config.get<string>("APP_MODE", "single") === "saas";
   }
 
   private getSecret(): string {
     return this.config.get<string>("APP_SECRET") || "ai-novel-dev-pow-secret";
   }
 
-  private sign(nonce: string, ts: number, diff: number, targetPercent: number): string {
+  async getSecurityConfig(): Promise<SecurityConfigData> {
+    if (this.cfgCache && Date.now() - this.cfgCache.loadedAt < this.CACHE_TTL_MS) {
+      return this.cfgCache.data;
+    }
+
+    const envDiff = Number(
+      this.config.get<string>("AUTH_POW_DIFFICULTY", String(DEFAULT_DIFFICULTY)),
+    );
+    const envDefault: SecurityConfigData = {
+      powEnabled: this.config.get<string>("AUTH_POW_ENABLED", "1") !== "0",
+      powDifficulty: Number.isFinite(envDiff)
+        ? Math.max(MIN_DIFFICULTY, Math.min(MAX_DIFFICULTY, Math.round(envDiff)))
+        : DEFAULT_DIFFICULTY,
+      turnstileEnabled: this.config.get<string>("TURNSTILE_ENABLED", "1") !== "0",
+      turnstileSiteKey: (this.config.get<string>("TURNSTILE_SITE_KEY") ?? "").trim(),
+      turnstileSecretKey: (this.config.get<string>("TURNSTILE_SECRET_KEY") ?? "").trim(),
+    };
+
+    const row = await this.prisma.siteConfig.findUnique({
+      where: { key: SECURITY_CONFIG_KEY },
+    });
+    const stored =
+      row && row.value && typeof row.value === "object"
+        ? (row.value as Partial<SecurityConfigData>)
+        : {};
+
+    const rawDiff =
+      typeof stored.powDifficulty === "number" && Number.isFinite(stored.powDifficulty)
+        ? stored.powDifficulty
+        : envDefault.powDifficulty;
+
+    const data: SecurityConfigData = {
+      powEnabled:
+        typeof stored.powEnabled === "boolean"
+          ? stored.powEnabled
+          : envDefault.powEnabled,
+      powDifficulty: Math.max(
+        MIN_DIFFICULTY,
+        Math.min(MAX_DIFFICULTY, Math.round(rawDiff)),
+      ),
+      turnstileEnabled:
+        typeof stored.turnstileEnabled === "boolean"
+          ? stored.turnstileEnabled
+          : envDefault.turnstileEnabled,
+      turnstileSiteKey: (
+        stored.turnstileSiteKey ?? envDefault.turnstileSiteKey ?? ""
+      ).trim(),
+      turnstileSecretKey: (
+        stored.turnstileSecretKey ?? envDefault.turnstileSecretKey ?? ""
+      ).trim(),
+    };
+
+    this.cfgCache = { data, loadedAt: Date.now() };
+    return data;
+  }
+
+  async getMaskedSecurityConfig(): Promise<MaskedSecurityConfig> {
+    const cfg = await this.getSecurityConfig();
+    return {
+      powEnabled: cfg.powEnabled,
+      powDifficulty: cfg.powDifficulty,
+      turnstileEnabled: cfg.turnstileEnabled,
+      turnstileConfigured: Boolean(
+        cfg.turnstileEnabled && cfg.turnstileSiteKey && cfg.turnstileSecretKey,
+      ),
+      turnstileSiteKey: cfg.turnstileSiteKey,
+      hasTurnstileSecret: Boolean(cfg.turnstileSecretKey),
+      turnstileSecretPreview: maskSecret(cfg.turnstileSecretKey),
+    };
+  }
+
+  async saveSecurityConfig(
+    patch: Partial<{
+      powEnabled: boolean;
+      powDifficulty: number;
+      turnstileEnabled: boolean;
+      turnstileSiteKey: string;
+      turnstileSecretKey: string;
+    }>,
+  ): Promise<MaskedSecurityConfig> {
+    const current = await this.getSecurityConfig();
+    const next: SecurityConfigData = {
+      powEnabled:
+        typeof patch.powEnabled === "boolean"
+          ? patch.powEnabled
+          : current.powEnabled,
+      powDifficulty:
+        typeof patch.powDifficulty === "number" &&
+        Number.isFinite(patch.powDifficulty)
+          ? Math.max(
+              MIN_DIFFICULTY,
+              Math.min(MAX_DIFFICULTY, Math.round(patch.powDifficulty)),
+            )
+          : current.powDifficulty,
+      turnstileEnabled:
+        typeof patch.turnstileEnabled === "boolean"
+          ? patch.turnstileEnabled
+          : current.turnstileEnabled,
+      turnstileSiteKey:
+        typeof patch.turnstileSiteKey === "string"
+          ? patch.turnstileSiteKey.trim()
+          : current.turnstileSiteKey,
+      turnstileSecretKey:
+        typeof patch.turnstileSecretKey === "string" &&
+        patch.turnstileSecretKey.trim()
+          ? patch.turnstileSecretKey.trim()
+          : current.turnstileSecretKey,
+    };
+
+    await this.prisma.siteConfig.upsert({
+      where: { key: SECURITY_CONFIG_KEY },
+      update: { value: next as unknown as Prisma.InputJsonValue },
+      create: {
+        key: SECURITY_CONFIG_KEY,
+        value: next as unknown as Prisma.InputJsonValue,
+      },
+    });
+    this.cfgCache = null;
+    return this.getMaskedSecurityConfig();
+  }
+
+  private sign(nonce: string, ts: number, diff: number): string {
     return crypto
       .createHmac("sha256", this.getSecret())
-      .update(`${nonce}.${ts}.${diff}.${targetPercent}`)
+      .update(`${nonce}.${ts}.${diff}`)
       .digest("hex")
       .slice(0, 16);
   }
 
-  issueChallenge(): AuthChallengeResponse {
-    if (!this.isEnabled()) {
+  async issueChallenge(): Promise<AuthChallengeResponse> {
+    if (!this.isSaas()) {
       return { active: false };
     }
-    const nonce = crypto.randomBytes(12).toString("hex");
-    const ts = Math.floor(Date.now() / 1000);
-    const difficulty = this.getDifficulty();
-    // 滑块目标位落在轨道 56% ~ 86% 之间，既有明显拖动距离又不会顶死右端
-    const targetPercent = 56 + crypto.randomInt(31);
-    const sig = this.sign(nonce, ts, difficulty, targetPercent);
-    return {
-      active: true,
-      challenge: `${nonce}.${ts}.${difficulty}.${targetPercent}.${sig}`,
-      difficulty,
-      targetPercent,
-      ttl: CHALLENGE_TTL_SEC,
+    const cfg = await this.getSecurityConfig();
+    const turnstileActive = Boolean(
+      cfg.turnstileEnabled && cfg.turnstileSiteKey && cfg.turnstileSecretKey,
+    );
+
+    if (!cfg.powEnabled && !turnstileActive) {
+      return { active: false };
+    }
+
+    const resp: AuthChallengeResponse = {
+      active: cfg.powEnabled,
+      ...(turnstileActive ? { turnstileSiteKey: cfg.turnstileSiteKey } : {}),
     };
+
+    if (cfg.powEnabled) {
+      const nonce = crypto.randomBytes(12).toString("hex");
+      const ts = Math.floor(Date.now() / 1000);
+      const sig = this.sign(nonce, ts, cfg.powDifficulty);
+      resp.challenge = `${nonce}.${ts}.${cfg.powDifficulty}.${sig}`;
+      resp.difficulty = cfg.powDifficulty;
+      resp.ttl = CHALLENGE_TTL_SEC;
+    }
+
+    return resp;
   }
 
   private async markUsedOnce(nonce: string): Promise<boolean> {
@@ -132,7 +294,6 @@ export class AuthGuardService implements OnModuleDestroy {
     }
 
     const now = Date.now();
-    // 顺手清理过期项
     if (this.memoryUsed.size > 2000) {
       for (const [k, exp] of this.memoryUsed) {
         if (exp < now) this.memoryUsed.delete(k);
@@ -154,86 +315,111 @@ export class AuthGuardService implements OnModuleDestroy {
     });
   }
 
-  async verifyProof(proof: AuthChallengeProof): Promise<void> {
-    if (!this.isEnabled()) return;
+  private async verifyTurnstile(
+    token: string,
+    secretKey: string,
+    remoteIp?: string,
+  ): Promise<void> {
+    if (!token) {
+      this.reject("请先完成人机安全验证后再提交");
+    }
+
+    try {
+      const form = new URLSearchParams({
+        secret: secretKey,
+        response: token,
+      });
+      if (remoteIp) form.set("remoteip", remoteIp);
+
+      const res = await fetch(TURNSTILE_VERIFY_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: form.toString(),
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!res.ok) {
+        this.logger.warn(`Turnstile siteverify HTTP ${res.status}, fail-open`);
+        return;
+      }
+      const data = (await res.json()) as {
+        success?: boolean;
+        "error-codes"?: string[];
+      };
+      if (!data.success) {
+        this.logger.warn(
+          `Turnstile rejected: ${(data["error-codes"] ?? []).join(",")}`,
+        );
+        this.reject("人机验证未通过或已过期，请重新验证");
+      }
+    } catch (e) {
+      if (e instanceof BadRequestException) throw e;
+      // Cloudflare 网络抖动时 fail-open，由 fail-closed 的 PoW 兜底拦截
+      this.logger.warn(
+        `Turnstile verify network error (fail-open): ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+  }
+
+  async verifyProof(proof: AuthChallengeProof, remoteIp?: string): Promise<void> {
+    if (!this.isSaas()) return;
+    const cfg = await this.getSecurityConfig();
+
+    // 1) Cloudflare Turnstile 校验（如已启用并配置）
+    if (cfg.turnstileEnabled && cfg.turnstileSiteKey && cfg.turnstileSecretKey) {
+      await this.verifyTurnstile(
+        (proof.turnstileToken ?? "").trim(),
+        cfg.turnstileSecretKey,
+        remoteIp,
+      );
+    }
+
+    // 2) 工作量证明（PoW）校验（fail-closed）
+    if (!cfg.powEnabled) return;
 
     const challenge = (proof.challenge ?? "").trim();
-    const powSolution = proof.powSolution !== undefined ? String(proof.powSolution).trim() : "";
+    const powSolution =
+      proof.powSolution !== undefined ? String(proof.powSolution).trim() : "";
 
     if (!challenge || !powSolution) {
-      this.reject("请先完成滑块与安全验证后再提交");
+      this.reject("安全校验尚未完成，请稍候重试");
     }
 
     const parts = challenge.split(".");
-    if (parts.length !== 5) {
-      this.reject("安全验证格式错误，请刷新重试");
+    if (parts.length !== 4) {
+      this.reject("工作量证明格式错误，请刷新重试");
     }
 
-    const [nonce, tsStr, diffStr, targetStr, sig] = parts;
+    const [nonce, tsStr, diffStr, sig] = parts;
     const ts = Number(tsStr);
     const diff = Number(diffStr);
-    const targetPercent = Number(targetStr);
-    if (
-      !nonce ||
-      !Number.isInteger(ts) ||
-      !Number.isInteger(diff) ||
-      !Number.isInteger(targetPercent)
-    ) {
-      this.reject("安全验证参数无效，请刷新重试");
+    if (!nonce || !Number.isInteger(ts) || !Number.isInteger(diff)) {
+      this.reject("工作量证明参数无效，请刷新重试");
     }
 
-    // 1) HMAC 签名校验
-    const expectedSig = this.sign(nonce, ts, diff, targetPercent);
-    if (!safeEqualHex(sig, expectedSig)) {
-      this.reject("安全验证签名无效，请刷新重试");
+    if (!safeEqualHex(sig, this.sign(nonce, ts, diff))) {
+      this.reject("工作量证明签名无效，请刷新重试");
     }
 
-    // 2) 有效期校验
     const nowSec = Math.floor(Date.now() / 1000);
     if (nowSec - ts > CHALLENGE_TTL_SEC || ts - nowSec > 30) {
-      this.reject("安全验证已过期，请重新滑动验证");
+      this.reject("安全验证已过期，请刷新重试");
     }
 
-    // 3) 难度下限校验
     if (diff < MIN_DIFFICULTY) {
-      this.reject("安全验证难度不合法");
+      this.reject("工作量证明难度不合法");
     }
 
-    // 4) 工作量证明（PoW）校验
     const digest = crypto
       .createHash("sha256")
       .update(`${challenge}:${powSolution}`)
       .digest();
     if (leadingZeroBits(digest) < diff) {
-      this.reject("工作量证明校验未通过，请重试");
+      this.reject("工作量证明未达标，请重试");
     }
 
-    // 5) 滑块位置与人机行为特征校验
-    const sliderPercent = Number(proof.sliderPercent);
-    const sliderDurationMs = Number(proof.sliderDurationMs);
-    const sliderMoves = Number(proof.sliderMoves);
-
-    if (
-      !Number.isFinite(sliderPercent) ||
-      Math.abs(sliderPercent - targetPercent) > SLIDER_TOLERANCE
-    ) {
-      this.reject("滑块位置未对齐，请重新滑动验证");
-    }
-    if (
-      !Number.isFinite(sliderDurationMs) ||
-      sliderDurationMs < 150 ||
-      sliderDurationMs > 60_000
-    ) {
-      this.reject("滑动速度异常，请重新拖动滑块");
-    }
-    if (!Number.isFinite(sliderMoves) || sliderMoves < 4) {
-      this.reject("未检测到有效拖动轨迹，请手动拖动滑块");
-    }
-
-    // 6) 一次性防重放（所有校验通过后再消费 nonce）
     const fresh = await this.markUsedOnce(nonce);
     if (!fresh) {
-      this.reject("安全验证已失效，请重新滑动验证");
+      this.reject("安全验证已被使用，请刷新重试");
     }
   }
 }
