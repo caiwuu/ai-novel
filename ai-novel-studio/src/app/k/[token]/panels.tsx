@@ -1729,10 +1729,10 @@ export function SiteSettingsPanel({ opsFetch }: { opsFetch: OpsFetcher }) {
   }
 
   return (
-    <div className="grid grid-cols-12 gap-5">
+    <div className="max-w-[820px] space-y-5">
       <form
         onSubmit={(e) => void save(e)}
-        className="col-span-7 bg-panel border border-border rounded-xl p-5 space-y-4"
+        className="bg-panel border border-border rounded-xl p-5 space-y-4"
       >
         <div>
           <h2 className="text-[14px] font-semibold text-text">网站运营设置</h2>
@@ -1827,65 +1827,30 @@ export function SiteSettingsPanel({ opsFetch }: { opsFetch: OpsFetcher }) {
         </div>
       </form>
 
-      {/* 运行环境 + 套餐配额说明 */}
-      <div className="col-span-5 space-y-4">
-        <div className="bg-panel border border-border rounded-xl p-5 space-y-2">
-          <h2 className="text-[14px] font-semibold text-text">运行环境配置</h2>
-          {runtime && (
-            <dl className="divide-y divide-border-soft text-[12px]">
-              <InfoRow label="运行模式" value={runtime.appMode} />
-              <InfoRow label="公开域名" value={runtime.appPublicUrl || "未配置"} />
-              <InfoRow label="默认 LLM 模型" value={runtime.llmModel || "未配置"} />
-              <InfoRow label="LLM 网关" value={runtime.llmBaseUrl || "未配置"} />
-              <InfoRow
-                label="第三方登录"
-                value={
-                  runtime.oauthProviders.length > 0
-                    ? runtime.oauthProviders.join(" / ")
-                    : "未启用"
-                }
-              />
-              <InfoRow
-                label="SMTP 邮件"
-                value={runtime.smtpConfigured ? "已配置" : "未配置"}
-              />
-            </dl>
-          )}
-        </div>
+      <SecuritySettingsCard opsFetch={opsFetch} />
 
-        <div className="bg-panel border border-border rounded-xl p-5">
-          <h2 className="text-[14px] font-semibold text-text mb-2.5">
-            内置套餐配额参考
-          </h2>
-          <table className="w-full text-[11.5px]">
-            <thead className="text-text-mute border-b border-border-soft">
-              <tr>
-                <th className="text-left py-1.5 font-medium">套餐</th>
-                <th className="text-right py-1.5 font-medium">日调用上限</th>
-                <th className="text-right py-1.5 font-medium">月成本上限</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border-soft text-text-soft">
-              <tr>
-                <td className="py-2 font-medium text-text">Free</td>
-                <td className="py-2 text-right tabular-nums">60 次/天</td>
-                <td className="py-2 text-right tabular-nums">$1 / 月</td>
-              </tr>
-              <tr>
-                <td className="py-2 font-medium text-brand">Pro</td>
-                <td className="py-2 text-right tabular-nums">600 次/天</td>
-                <td className="py-2 text-right tabular-nums">$10 / 月</td>
-              </tr>
-              <tr>
-                <td className="py-2 font-medium text-warn">Max</td>
-                <td className="py-2 text-right tabular-nums">3,000 次/天</td>
-                <td className="py-2 text-right tabular-nums">$100 / 月</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <SecuritySettingsCard opsFetch={opsFetch} />
+      <div className="bg-panel border border-border rounded-xl p-5 space-y-2">
+        <h2 className="text-[14px] font-semibold text-text">运行环境配置</h2>
+        {runtime && (
+          <dl className="divide-y divide-border-soft text-[12px]">
+            <InfoRow label="运行模式" value={runtime.appMode} />
+            <InfoRow label="公开域名" value={runtime.appPublicUrl || "未配置"} />
+            <InfoRow label="默认 LLM 模型" value={runtime.llmModel || "未配置"} />
+            <InfoRow label="LLM 网关" value={runtime.llmBaseUrl || "未配置"} />
+            <InfoRow
+              label="第三方登录"
+              value={
+                runtime.oauthProviders.length > 0
+                  ? runtime.oauthProviders.join(" / ")
+                  : "未启用"
+              }
+            />
+            <InfoRow
+              label="SMTP 邮件"
+              value={runtime.smtpConfigured ? "已配置" : "未配置"}
+            />
+          </dl>
+        )}
       </div>
     </div>
   );
@@ -2053,14 +2018,16 @@ function SecuritySettingsCard({ opsFetch }: { opsFetch: OpsFetcher }) {
             </label>
           </div>
 
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void handleSave()}
-            className="w-full h-8 rounded-lg bg-brand text-white text-[12px] font-medium hover:opacity-90 disabled:opacity-50"
-          >
-            {saving ? "保存中…" : "保存防刷配置"}
-          </button>
+          <div className="pt-1">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleSave()}
+              className="px-4 h-9 rounded-lg bg-brand hover:bg-brand-strong text-white text-[13px] font-medium disabled:opacity-50"
+            >
+              {saving ? "保存中…" : "保存防刷配置"}
+            </button>
+          </div>
         </div>
       )}
     </div>
