@@ -294,58 +294,69 @@ export function AuthSecurityVerify({ resetKey, onChange }: Props) {
   const allPassed = (!powActive || powReady) && (!siteKey || turnstileReady);
 
   return (
-    <div className="space-y-2">
-      {/* Cloudflare Turnstile 官方容器 */}
-      {siteKey && (
-        <div
-          ref={widgetBoxRef}
-          className="min-h-[65px] w-full flex items-center justify-center"
-        />
-      )}
-
-      {/* 状态指示条（展示工作量证明进度；若未配置 Turnstile 则作为简洁无感校验条） */}
-      <div
-        className={`flex items-center justify-between px-3 py-2 rounded-lg border text-[12px] transition-colors ${
-          errMsg
-            ? "bg-danger/5 border-danger/30 text-danger"
-            : allPassed
-              ? "bg-success/10 border-success/30 text-success"
-              : "bg-bg border-border text-text-mute"
-        }`}
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          {errMsg ? (
-            <span>{errMsg}</span>
-          ) : loading ? (
-            <>
-              <span className="w-3.5 h-3.5 rounded-full border-2 border-border border-t-brand animate-spin shrink-0" />
-              <span>正在初始化安全校验…</span>
-            </>
-          ) : allPassed ? (
-            <>
-              <span className="font-bold">✓</span>
-              <span className="font-medium">安全环境校验已通过</span>
-            </>
-          ) : powActive && !powReady ? (
-            <>
-              <span className="w-3.5 h-3.5 rounded-full border-2 border-border border-t-brand animate-spin shrink-0" />
-              <span>正在进行安全环境检测…</span>
-            </>
-          ) : (
-            <span>请在上方完成安全验证</span>
+    <div className="min-h-[65px] flex flex-col justify-center">
+      {/* Cloudflare Turnstile 官方容器：始终占位 65px 防止加载瞬间把下方按钮顶跳 */}
+      {siteKey ? (
+        <div className="space-y-1.5">
+          <div
+            ref={widgetBoxRef}
+            className="min-h-[65px] w-full flex items-center justify-center"
+          />
+          {errMsg && (
+            <div className="flex items-center justify-between px-3 py-1.5 rounded-lg border bg-danger/5 border-danger/30 text-danger text-[12px]">
+              <span>{errMsg}</span>
+              <button
+                type="button"
+                onClick={() => void reloadAll({ aborted: false })}
+                className="text-[11.5px] text-brand hover:underline shrink-0 ml-2"
+              >
+                重试
+              </button>
+            </div>
           )}
         </div>
+      ) : (
+        <div
+          className={`flex items-center justify-between px-3 py-2.5 rounded-lg border text-[12px] transition-colors ${
+            errMsg
+              ? "bg-danger/5 border-danger/30 text-danger"
+              : allPassed
+                ? "bg-success/10 border-success/30 text-success"
+                : "bg-bg border-border text-text-mute"
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            {errMsg ? (
+              <span>{errMsg}</span>
+            ) : loading ? (
+              <>
+                <span className="w-3.5 h-3.5 rounded-full border-2 border-border border-t-brand animate-spin shrink-0" />
+                <span>正在进行安全环境检测…</span>
+              </>
+            ) : allPassed ? (
+              <>
+                <span className="font-bold">✓</span>
+                <span className="font-medium">安全环境校验已通过</span>
+              </>
+            ) : (
+              <>
+                <span className="w-3.5 h-3.5 rounded-full border-2 border-border border-t-brand animate-spin shrink-0" />
+                <span>正在进行安全环境检测…</span>
+              </>
+            )}
+          </div>
 
-        {errMsg && (
-          <button
-            type="button"
-            onClick={() => void reloadAll({ aborted: false })}
-            className="text-[11.5px] text-brand hover:underline shrink-0 ml-2"
-          >
-            重试
-          </button>
-        )}
-      </div>
+          {errMsg && (
+            <button
+              type="button"
+              onClick={() => void reloadAll({ aborted: false })}
+              className="text-[11.5px] text-brand hover:underline shrink-0 ml-2"
+            >
+              重试
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

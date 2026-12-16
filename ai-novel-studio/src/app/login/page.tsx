@@ -204,7 +204,10 @@ function FormPanel() {
         <span className="font-semibold text-[15px]">AI 小说工坊</span>
       </div>
 
-      <div className="flex-1 grid place-items-center px-6 py-10 overflow-y-auto">
+      <div
+        className="flex-1 flex justify-center items-start px-6 pt-[clamp(36px,10vh,108px)] pb-10 overflow-y-auto"
+        style={{ scrollbarGutter: "stable" }}
+      >
         <div className="w-full max-w-[400px]">
           {oauthError && (
             <OAuthErrorBanner code={oauthError} email={oauthErrorEmail} />
