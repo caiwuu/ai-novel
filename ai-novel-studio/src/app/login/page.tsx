@@ -19,6 +19,8 @@ import { useAuth } from "@/lib/auth-context";
 import { ApiError, apiAuth } from "@/lib/api";
 import { formatApiError } from "@/lib/format-error";
 import { Checkbox } from "@/components/ui/checkbox";
+import { AuthSecurityVerify } from "@/components/AuthSecurityVerify";
+import type { AuthChallengeProof } from "@ai-novel/shared";
 
 type Tab = "login" | "register" | "forgot";
 
@@ -281,6 +283,8 @@ function LoginForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [emailTouched, setEmailTouched] = useState(false);
+  const [proof, setProof] = useState<AuthChallengeProof | null>(null);
+  const [verifyResetKey, setVerifyResetKey] = useState(0);
   const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // 单机模式分支里的延时跳转如果不清理，用户 800ms 内切走会被强行拽回首页
@@ -300,12 +304,17 @@ function LoginForm({
       setError("请输入有效的邮箱地址");
       return;
     }
+    if (!proof) {
+      setError("请先完成滑块安全验证");
+      return;
+    }
     setError(null);
     setSubmitting(true);
     try {
-      await login(email, pwd, remember);
+      await login(email, pwd, remember, proof);
       router.replace(safeNext(searchParams?.get("next")));
     } catch (e) {
+      setVerifyResetKey((k) => k + 1);
       if (e instanceof ApiError && e.code === "AUTH_NOT_AVAILABLE") {
         // 单机模式访问到了 /login——理论上 useAuth 已经把 user 填上了，会被外层跳走
         setError("当前为单机模式，无需登录，正在跳转…");
@@ -390,6 +399,10 @@ function LoginForm({
         </button>
       </div>
 
+      <div className="mt-4">
+        <AuthSecurityVerify resetKey={verifyResetKey} onChange={setProof} />
+      </div>
+
       {error && (
         <div className="mt-4 px-3 py-2 rounded-lg bg-danger/10 border border-danger/30 text-[12.5px] text-danger">
           {error}
@@ -398,7 +411,7 @@ function LoginForm({
 
       <button
         type="submit"
-        disabled={submitting || !email || !pwd}
+        disabled={submitting || !email || !pwd || !proof}
         className="mt-5 w-full flex items-center justify-center gap-1.5 h-10 rounded-lg bg-brand hover:bg-brand-strong text-white text-[13.5px] font-medium shadow-sm transition-colors disabled:bg-border disabled:text-text-mute disabled:cursor-not-allowed"
       >
         {submitting ? "登录中…" : "登录"}
@@ -418,7 +431,7 @@ function RegisterForm({
   onSwitchToLogin: (prefill: string, message: string) => void;
 }) {
   const router = useRouter();
-  const { register, login } = useAuth();
+  const { register } = useAuth();
   const [pwd, setPwd] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [showPwd, setShowPwd] = useState(false);
@@ -426,6 +439,8 @@ function RegisterForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [emailTouched, setEmailTouched] = useState(false);
+  const [proof, setProof] = useState<AuthChallengeProof | null>(null);
+  const [verifyResetKey, setVerifyResetKey] = useState(0);
   const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -446,14 +461,20 @@ function RegisterForm({
       setError("请输入有效的邮箱地址");
       return;
     }
+    if (!proof) {
+      setError("请先完成滑块安全验证");
+      return;
+    }
     setError(null);
     setSubmitting(true);
 
-    // 第一段：建账号
+    // 后端注册成功后会直接签发会话 cookie，无需再二次调登录接口
     try {
-      await register(email, pwd, displayName.trim() || undefined);
+      await register(email, pwd, displayName.trim() || undefined, proof);
+      router.replace("/");
     } catch (e) {
       setSubmitting(false);
+      setVerifyResetKey((k) => k + 1);
       if (e instanceof ApiError && e.code === "EMAIL_ALREADY_EXISTS") {
         onSwitchToLogin(email, "该邮箱已注册，直接登录即可。");
       } else if (e instanceof ApiError && e.code === "AUTH_NOT_AVAILABLE") {
@@ -463,20 +484,6 @@ function RegisterForm({
         setError(formatApiError(e, { fallback: "注册失败，请重试" }));
       }
       return;
-    }
-
-    // 第二段：自动登录（MVP 简化；SaaS 上线后切回"先验证邮箱"流程时改这里）。
-    // 这一段失败时账号**已经建好了**，不能再说"注册失败请重试"——
-    // 用户照做只会撞上 EMAIL_ALREADY_EXISTS，两条提示互相打脸。
-    try {
-      await login(email, pwd, true);
-      router.replace("/");
-    } catch {
-      setSubmitting(false);
-      onSwitchToLogin(
-        email,
-        "账号已创建成功，但自动登录没走通（多半是网络波动）。用刚才的密码登录一次即可。",
-      );
     }
   };
 
@@ -558,6 +565,10 @@ function RegisterForm({
         </span>
       </label>
 
+      <div className="mt-4">
+        <AuthSecurityVerify resetKey={verifyResetKey} onChange={setProof} />
+      </div>
+
       {error && (
         <div className="mt-3 px-3 py-2 rounded-lg bg-danger/10 border border-danger/30 text-[12.5px] text-danger">
           {error}
@@ -567,7 +578,7 @@ function RegisterForm({
       <button
         type="submit"
         disabled={
-          submitting || !email || pwd.length < PASSWORD_MIN || !agree
+          submitting || !email || pwd.length < PASSWORD_MIN || !agree || !proof
         }
         className="mt-5 w-full flex items-center justify-center gap-1.5 h-10 rounded-lg bg-brand hover:bg-brand-strong text-white text-[13.5px] font-medium shadow-sm transition-colors disabled:bg-border disabled:text-text-mute disabled:cursor-not-allowed"
       >

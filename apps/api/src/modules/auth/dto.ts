@@ -1,6 +1,38 @@
-import { IsBoolean, IsEmail, IsOptional, IsString, MaxLength, MinLength } from "class-validator";
+import {
+  IsBoolean,
+  IsEmail,
+  IsNumber,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from "class-validator";
 
-export class RegisterDto {
+class ChallengeProofDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  challenge?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  powSolution?: string;
+
+  @IsOptional()
+  @IsNumber()
+  sliderPercent?: number;
+
+  @IsOptional()
+  @IsNumber()
+  sliderDurationMs?: number;
+
+  @IsOptional()
+  @IsNumber()
+  sliderMoves?: number;
+}
+
+export class RegisterDto extends ChallengeProofDto {
   @IsEmail()
   @MaxLength(254)
   email!: string;
@@ -16,7 +48,7 @@ export class RegisterDto {
   displayName?: string;
 }
 
-export class LoginDto {
+export class LoginDto extends ChallengeProofDto {
   @IsEmail()
   @MaxLength(254)
   email!: string;

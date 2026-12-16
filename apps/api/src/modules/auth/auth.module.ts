@@ -1,6 +1,7 @@
 import { Global, Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { AuthController } from "./auth.controller";
+import { AuthGuardService } from "./auth-guard.service";
 import { AuthService } from "./auth.service";
 import { JwtAuthService } from "./jwt.service";
 import { OAuthController } from "./oauth/oauth.controller";
@@ -17,7 +18,7 @@ import { OAuthProviderRegistry } from "./oauth/providers";
 @Module({
   imports: [ConfigModule],
   controllers: [AuthController, OAuthController],
-  providers: [AuthService, JwtAuthService, OAuthService, OAuthProviderRegistry],
+  providers: [AuthService, AuthGuardService, JwtAuthService, OAuthService, OAuthProviderRegistry],
   exports: [JwtAuthService],
 })
 export class AuthModule {}

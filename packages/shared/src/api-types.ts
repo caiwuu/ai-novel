@@ -235,13 +235,29 @@ export interface MeResponse {
 }
 
 // ----- M6.1 邮箱密码鉴权 -----
-export interface RegisterRequest {
+export interface AuthChallengeResponse {
+  active: boolean;
+  challenge?: string;
+  difficulty?: number;
+  targetPercent?: number;
+  ttl?: number;
+}
+
+export interface AuthChallengeProof {
+  challenge?: string;
+  powSolution?: string;
+  sliderPercent?: number;
+  sliderDurationMs?: number;
+  sliderMoves?: number;
+}
+
+export interface RegisterRequest extends AuthChallengeProof {
   email: string;
   password: string;
   displayName?: string;
 }
 
-export interface LoginRequest {
+export interface LoginRequest extends AuthChallengeProof {
   email: string;
   password: string;
   /** 勾选则 refresh token 30d，不勾 12h */

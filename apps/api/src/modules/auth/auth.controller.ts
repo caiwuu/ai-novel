@@ -35,6 +35,7 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { getTenant } from "../../common/tenant-context";
 import { Public } from "../../common/tenant.guard";
 import { AuthService } from "./auth.service";
+import { AuthGuardService } from "./auth-guard.service";
 import {
   ACCESS_COOKIE,
   REFRESH_COOKIE,
@@ -50,6 +51,7 @@ export class AuthController {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly authService: AuthService,
+    private readonly authGuard: AuthGuardService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -98,16 +100,51 @@ export class AuthController {
   }
 
   // -------------------------------------------------------------------------
+  // GET /auth/challenge — 签发 PoW + 滑块人机验证挑战
+  // -------------------------------------------------------------------------
+
+  @Public()
+  @Get("challenge")
+  challenge() {
+    return this.authGuard.issueChallenge();
+  }
+
+  // -------------------------------------------------------------------------
   // POST /auth/register
   // -------------------------------------------------------------------------
 
   @Public()
   @Post("register")
   @HttpCode(HttpStatus.CREATED)
-  async register(@Body() dto: RegisterDto): Promise<{ id: string; email: string }> {
+  async register(
+    @Body() dto: RegisterDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ id: string; email: string; user: AuthSuccessResponse["user"] }> {
     this.assertSaasMode();
+    await this.authGuard.verifyProof(dto);
     const u = await this.authService.register(dto);
-    return { id: u.id, email: u.email };
+    // 注册成功后直接签发会话 cookie，避免前端再二次触发登录验证码
+    const session = await this.authService.login({
+      email: dto.email,
+      password: dto.password,
+      remember: true,
+      userAgent: req.get("user-agent") ?? undefined,
+      ip: req.ip,
+    });
+    setAccessCookie(res, session.accessToken);
+    setRefreshCookie(res, session.refreshToken, true);
+    return {
+      id: u.id,
+      email: u.email,
+      user: {
+        id: session.user.id,
+        email: session.user.email,
+        name: session.user.displayName ?? session.user.email.split("@")[0],
+        avatarUrl: session.user.avatarUrl,
+        mode: "saas",
+      },
+    };
   }
 
   // -------------------------------------------------------------------------
@@ -123,6 +160,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthSuccessResponse> {
     this.assertSaasMode();
+    await this.authGuard.verifyProof(dto);
     const r = await this.authService.login({
       email: dto.email,
       password: dto.password,

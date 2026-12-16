@@ -27,6 +27,7 @@ import {
 } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { apiAuth, ApiError, type MeResponse } from "./api";
+import type { AuthChallengeProof } from "@ai-novel/shared";
 
 interface AuthContextValue {
   user: MeResponse | null;
@@ -37,9 +38,19 @@ interface AuthContextValue {
   /** 是否单机模式（用于 UI 隐藏登录入口、用户菜单等） */
   isSingleMode: boolean;
   /** 触发登录；成功后写入 user */
-  login: (email: string, password: string, remember: boolean) => Promise<void>;
-  /** 触发注册（不自动登录，调完后请前端引导用户回登录 tab） */
-  register: (email: string, password: string, displayName?: string) => Promise<void>;
+  login: (
+    email: string,
+    password: string,
+    remember: boolean,
+    proof?: AuthChallengeProof,
+  ) => Promise<void>;
+  /** 触发注册（后端已同步签发登录态并刷新 user） */
+  register: (
+    email: string,
+    password: string,
+    displayName?: string,
+    proof?: AuthChallengeProof,
+  ) => Promise<void>;
   /** 触发退出；成功后清 user 并跳 /login */
   logout: () => Promise<void>;
   /** 重新拉 me（如设置页改完资料后） */
@@ -107,18 +118,29 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactNode {
   }, [loading, unreachable, user, pathname, router]);
 
   const login = useCallback(
-    async (email: string, password: string, remember: boolean) => {
-      const r = await apiAuth.login({ email, password, remember });
+    async (
+      email: string,
+      password: string,
+      remember: boolean,
+      proof?: AuthChallengeProof,
+    ) => {
+      const r = await apiAuth.login({ email, password, remember, ...proof });
       setUser(r.user);
     },
     [],
   );
 
   const register = useCallback(
-    async (email: string, password: string, displayName?: string) => {
-      await apiAuth.register({ email, password, displayName });
+    async (
+      email: string,
+      password: string,
+      displayName?: string,
+      proof?: AuthChallengeProof,
+    ) => {
+      await apiAuth.register({ email, password, displayName, ...proof });
+      await fetchMe();
     },
-    [],
+    [fetchMe],
   );
 
   const logout = useCallback(async () => {
