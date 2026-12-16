@@ -173,14 +173,35 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactNode {
     [user, loading, unreachable, login, register, logout, refreshUser],
   );
 
+  const isPublicPath =
+    !pathname || PUBLIC_PATHS.has(pathname) || pathname.startsWith("/k/");
+  const blockProtectedUi = !isPublicPath && (loading || !user);
+
   return (
     <AuthContext.Provider value={value}>
       {unreachable && !loading ? (
         <ServiceUnreachable onRetry={retryProbe} />
+      ) : blockProtectedUi ? (
+        <AuthGateSplash />
       ) : (
         children
       )}
     </AuthContext.Provider>
+  );
+}
+
+/**
+ * 鉴权探测或跳转 /login 期间的极简占位屏：
+ * 避免未登录用户访问 / 等受保护页面时先闪现一帧已登录工作台再跳走。
+ */
+function AuthGateSplash(): ReactNode {
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-bg">
+      <div className="flex flex-col items-center gap-3">
+        <div className="w-7 h-7 rounded-full border-2 border-border border-t-brand animate-spin" />
+        <span className="text-[12.5px] text-text-mute">正在验证登录状态…</span>
+      </div>
+    </div>
   );
 }
 
