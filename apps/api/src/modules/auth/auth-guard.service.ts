@@ -386,27 +386,27 @@ export class AuthGuardService implements OnModuleDestroy {
 
     const parts = challenge.split(".");
     if (parts.length !== 4) {
-      this.reject("工作量证明格式错误，请刷新重试");
+      this.reject("安全校验参数异常，请刷新重试");
     }
 
     const [nonce, tsStr, diffStr, sig] = parts;
     const ts = Number(tsStr);
     const diff = Number(diffStr);
     if (!nonce || !Number.isInteger(ts) || !Number.isInteger(diff)) {
-      this.reject("工作量证明参数无效，请刷新重试");
+      this.reject("安全校验参数无效，请刷新重试");
     }
 
     if (!safeEqualHex(sig, this.sign(nonce, ts, diff))) {
-      this.reject("工作量证明签名无效，请刷新重试");
+      this.reject("安全校验无效，请刷新重试");
     }
 
     const nowSec = Math.floor(Date.now() / 1000);
     if (nowSec - ts > CHALLENGE_TTL_SEC || ts - nowSec > 30) {
-      this.reject("安全验证已过期，请刷新重试");
+      this.reject("安全校验已过期，请刷新重试");
     }
 
     if (diff < MIN_DIFFICULTY) {
-      this.reject("工作量证明难度不合法");
+      this.reject("安全校验无效，请刷新重试");
     }
 
     const digest = crypto
@@ -414,12 +414,12 @@ export class AuthGuardService implements OnModuleDestroy {
       .update(`${challenge}:${powSolution}`)
       .digest();
     if (leadingZeroBits(digest) < diff) {
-      this.reject("工作量证明未达标，请重试");
+      this.reject("安全校验未通过，请刷新重试");
     }
 
     const fresh = await this.markUsedOnce(nonce);
     if (!fresh) {
-      this.reject("安全验证已被使用，请刷新重试");
+      this.reject("安全校验已失效，请刷新重试");
     }
   }
 }

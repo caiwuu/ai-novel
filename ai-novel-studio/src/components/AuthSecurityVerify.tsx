@@ -266,14 +266,14 @@ export function AuthSecurityVerify({ resetKey, onChange }: Props) {
             if (cancelled) return;
             turnstileTokenRef.current = null;
             setTurnstileReady(false);
-            setErrMsg("Cloudflare 验证加载异常，请点击刷新重试");
+            setErrMsg("安全验证加载异常，请点击重试");
             emitIfReady();
           },
         });
       })
       .catch(() => {
         if (cancelled) return;
-        setErrMsg("无法加载 Cloudflare Turnstile，请检查网络后重试");
+        setErrMsg("安全验证组件加载失败，请检查网络后重试");
       });
 
     return () => {
@@ -324,19 +324,15 @@ export function AuthSecurityVerify({ resetKey, onChange }: Props) {
           ) : allPassed ? (
             <>
               <span className="font-bold">✓</span>
-              <span className="font-medium">
-                {siteKey
-                  ? "已通过 Cloudflare 人机与工作量安全校验"
-                  : "已通过工作量证明（PoW）安全校验"}
-              </span>
+              <span className="font-medium">安全环境校验已通过</span>
             </>
           ) : powActive && !powReady ? (
             <>
               <span className="w-3.5 h-3.5 rounded-full border-2 border-border border-t-brand animate-spin shrink-0" />
-              <span>正在完成工作量安全校验…</span>
+              <span>正在进行安全环境检测…</span>
             </>
           ) : (
-            <span>请在上方完成 Cloudflare 人机验证</span>
+            <span>请在上方完成安全验证</span>
           )}
         </div>
 
