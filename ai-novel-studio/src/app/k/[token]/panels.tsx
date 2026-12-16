@@ -1729,127 +1729,185 @@ export function SiteSettingsPanel({ opsFetch }: { opsFetch: OpsFetcher }) {
   }
 
   return (
-    <div className="max-w-[820px] space-y-5">
+    <div className="space-y-6">
+      {/* 1. 站点基础与运营设置 */}
       <form
         onSubmit={(e) => void save(e)}
-        className="bg-panel border border-border rounded-xl p-5 space-y-4"
+        className="bg-panel border border-border rounded-xl overflow-hidden"
       >
-        <div>
-          <h2 className="text-[14px] font-semibold text-text">网站运营设置</h2>
-          <p className="text-[11.5px] text-text-mute mt-0.5">
-            修改后持久化到 Postgres，注册开关与全站顶部公告实时生效
-          </p>
-        </div>
-
-        <div>
-          <label className="block text-[12px] font-medium text-text mb-1.5">
-            站点名称
-          </label>
-          <input
-            value={settings.siteName}
-            onChange={(e) => setSettings({ ...settings, siteName: e.target.value })}
-            maxLength={40}
-            className="w-full h-9 px-3 rounded-lg border border-border bg-bg text-[13px] outline-none focus:border-brand focus:bg-panel"
-          />
-        </div>
-
-        <label className="flex items-center gap-2.5 cursor-pointer select-none">
-          <Checkbox
-            checked={settings.registrationEnabled}
-            onChange={(checked) =>
-              setSettings({ ...settings, registrationEnabled: checked })
-            }
-          />
+        <div className="px-6 py-4 border-b border-border-soft flex items-center justify-between gap-4">
           <div>
-            <div className="text-[13px] text-text font-medium">开放新用户注册</div>
-            <div className="text-[11.5px] text-text-mute">
-              关闭后新用户无法通过邮箱密码注册（已有账号正常登录）
+            <h2 className="text-[14.5px] font-semibold text-text">站点基础与运营设置</h2>
+            <p className="text-[12px] text-text-mute mt-0.5">
+              修改后持久化到 Postgres，注册开关与全站顶部公告实时生效
+            </p>
+          </div>
+          <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-bg border border-border text-text-mute shrink-0">
+            实时热生效
+          </span>
+        </div>
+
+        <div className="px-6 divide-y divide-border-soft">
+          {/* 站点名称 */}
+          <div className="py-4 grid grid-cols-1 md:grid-cols-[260px_1fr] gap-3 md:gap-8 items-start">
+            <div>
+              <label className="block text-[13px] font-medium text-text">站点名称</label>
+              <p className="text-[12px] text-text-mute mt-0.5">
+                显示在导航栏、浏览器标题与公开页
+              </p>
+            </div>
+            <div>
+              <input
+                value={settings.siteName}
+                onChange={(e) => setSettings({ ...settings, siteName: e.target.value })}
+                maxLength={40}
+                className="w-full max-w-[360px] h-9 px-3 rounded-lg border border-border bg-bg text-[13px] text-text outline-none focus:border-brand focus:bg-panel transition-colors"
+              />
             </div>
           </div>
-        </label>
 
-        <div>
-          <label className="block text-[12px] font-medium text-text mb-1.5">
-            新用户默认套餐
-          </label>
-          <Select
-            value={settings.defaultPlan}
-            onChange={(v) =>
-              setSettings({
-                ...settings,
-                defaultPlan: v as "free" | "pro" | "team",
-              })
-            }
-            className="w-[160px]"
-            options={[
-              { value: "free", label: "Free（免费版）" },
-              { value: "pro", label: "Pro（专业版）" },
-              { value: "team", label: "Max（旗舰版）" },
-            ]}
-          />
-        </div>
-
-        <div>
-          <label className="block text-[12px] font-medium text-text mb-1.5">
-            全站顶部公告（留空则隐藏）
-          </label>
-          <textarea
-            value={settings.announcement}
-            onChange={(e) =>
-              setSettings({ ...settings, announcement: e.target.value })
-            }
-            rows={3}
-            maxLength={300}
-            placeholder="例如：本周六凌晨 2:00 系统维护约 10 分钟…"
-            className="w-full p-3 rounded-lg border border-border bg-bg text-[12.5px] outline-none focus:border-brand focus:bg-panel resize-none"
-          />
-          {settings.announcement.trim() && (
-            <div className="mt-2 px-3 py-2 rounded-lg bg-brand-soft/70 border border-brand/25 text-[12px] text-brand flex items-center gap-2">
-              <span className="px-1.5 py-0.5 rounded bg-brand text-white text-[10px] shrink-0">
-                公告预览
-              </span>
-              <span className="truncate">{settings.announcement.trim()}</span>
+          {/* 开放注册 */}
+          <div className="py-4 grid grid-cols-1 md:grid-cols-[260px_1fr] gap-3 md:gap-8 items-start">
+            <div>
+              <div className="text-[13px] font-medium text-text">开放新用户注册</div>
+              <p className="text-[12px] text-text-mute mt-0.5">
+                关闭后新用户无法通过邮箱密码注册，已有账号不受影响
+              </p>
             </div>
-          )}
+            <div className="pt-0.5">
+              <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <Checkbox
+                  checked={settings.registrationEnabled}
+                  onChange={(checked) =>
+                    setSettings({ ...settings, registrationEnabled: checked })
+                  }
+                />
+                <span className="text-[13px] text-text">
+                  {settings.registrationEnabled ? "允许新用户注册" : "已暂停新用户注册"}
+                </span>
+              </label>
+            </div>
+          </div>
+
+          {/* 新用户默认套餐 */}
+          <div className="py-4 grid grid-cols-1 md:grid-cols-[260px_1fr] gap-3 md:gap-8 items-start">
+            <div>
+              <div className="text-[13px] font-medium text-text">新用户默认套餐</div>
+              <p className="text-[12px] text-text-mute mt-0.5">
+                新注册账号初始分配的配额档位
+              </p>
+            </div>
+            <div>
+              <Select
+                value={settings.defaultPlan}
+                onChange={(v) =>
+                  setSettings({
+                    ...settings,
+                    defaultPlan: v as "free" | "pro" | "team",
+                  })
+                }
+                className="w-[200px]"
+                options={[
+                  { value: "free", label: "Free（免费版）" },
+                  { value: "pro", label: "Pro（专业版）" },
+                  { value: "team", label: "Max（旗舰版）" },
+                ]}
+              />
+            </div>
+          </div>
+
+          {/* 全站顶部公告 */}
+          <div className="py-4 grid grid-cols-1 md:grid-cols-[260px_1fr] gap-3 md:gap-8 items-start">
+            <div>
+              <label className="block text-[13px] font-medium text-text">全站顶部公告</label>
+              <p className="text-[12px] text-text-mute mt-0.5">
+                留空则隐藏；填写后在前台顶部展示，支持用户手动关闭
+              </p>
+            </div>
+            <div className="max-w-[600px] space-y-2">
+              <textarea
+                value={settings.announcement}
+                onChange={(e) =>
+                  setSettings({ ...settings, announcement: e.target.value })
+                }
+                rows={3}
+                maxLength={300}
+                placeholder="例如：本周六凌晨 2:00 系统维护约 10 分钟…"
+                className="w-full p-3 rounded-lg border border-border bg-bg text-[12.5px] text-text outline-none focus:border-brand focus:bg-panel resize-none transition-colors"
+              />
+              {settings.announcement.trim() && (
+                <div className="px-3 py-2 rounded-lg bg-brand-soft/70 border border-brand/25 text-[12px] text-brand flex items-center gap-2">
+                  <span className="px-1.5 py-0.5 rounded bg-brand text-white text-[10px] shrink-0">
+                    效果预览
+                  </span>
+                  <span className="truncate">{settings.announcement.trim()}</span>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
-        {err && <div className="text-[12px] text-danger">{err}</div>}
-        {savedNotice && <div className="text-[12px] text-success">{savedNotice}</div>}
-
-        <div className="pt-1">
+        <div className="px-6 py-3 bg-bg/40 border-t border-border-soft flex items-center justify-between gap-4">
+          <div className="text-[12px]">
+            {err && <span className="text-danger">{err}</span>}
+            {savedNotice && <span className="text-success">{savedNotice}</span>}
+          </div>
           <button
             type="submit"
             disabled={saving}
-            className="px-4 h-9 rounded-lg bg-brand hover:bg-brand-strong text-white text-[13px] font-medium disabled:opacity-50"
+            className="px-4 h-9 rounded-lg bg-brand hover:bg-brand-strong text-white text-[13px] font-medium disabled:opacity-50 shrink-0 transition-colors"
           >
-            {saving ? "保存中…" : "保存设置"}
+            {saving ? "保存中…" : "保存运营设置"}
           </button>
         </div>
       </form>
 
+      {/* 2. 登录 / 注册防刷验证 */}
       <SecuritySettingsCard opsFetch={opsFetch} />
 
-      <div className="bg-panel border border-border rounded-xl p-5 space-y-2">
-        <h2 className="text-[14px] font-semibold text-text">运行环境配置</h2>
+      {/* 3. 运行环境只读状态（3 列紧凑网格） */}
+      <div className="bg-panel border border-border rounded-xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-border-soft flex items-center justify-between">
+          <div>
+            <h2 className="text-[14.5px] font-semibold text-text">运行环境只读信息</h2>
+            <p className="text-[12px] text-text-mute mt-0.5">
+              由服务器环境变量注入，修改需更新容器配置
+            </p>
+          </div>
+        </div>
         {runtime && (
-          <dl className="divide-y divide-border-soft text-[12px]">
-            <InfoRow label="运行模式" value={runtime.appMode} />
-            <InfoRow label="公开域名" value={runtime.appPublicUrl || "未配置"} />
-            <InfoRow label="默认 LLM 模型" value={runtime.llmModel || "未配置"} />
-            <InfoRow label="LLM 网关" value={runtime.llmBaseUrl || "未配置"} />
-            <InfoRow
-              label="第三方登录"
-              value={
-                runtime.oauthProviders.length > 0
-                  ? runtime.oauthProviders.join(" / ")
-                  : "未启用"
-              }
-            />
-            <InfoRow
-              label="SMTP 邮件"
-              value={runtime.smtpConfigured ? "已配置" : "未配置"}
-            />
-          </dl>
+          <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {[
+              { label: "运行模式", value: runtime.appMode },
+              { label: "公开域名", value: runtime.appPublicUrl || "未配置" },
+              { label: "默认 LLM 模型", value: runtime.llmModel || "未配置" },
+              { label: "LLM 网关", value: runtime.llmBaseUrl || "未配置" },
+              {
+                label: "第三方登录",
+                value:
+                  runtime.oauthProviders.length > 0
+                    ? runtime.oauthProviders.join(" / ")
+                    : "未启用",
+              },
+              {
+                label: "SMTP 邮件",
+                value: runtime.smtpConfigured ? "已配置" : "未配置",
+              },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className="px-4 py-3 rounded-lg bg-bg/60 border border-border-soft min-w-0"
+              >
+                <div className="text-[11.5px] text-text-mute">{item.label}</div>
+                <div
+                  className="text-[13px] font-medium text-text mt-1 truncate font-mono"
+                  title={item.value}
+                >
+                  {item.value}
+                </div>
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </div>
@@ -1928,107 +1986,129 @@ function SecuritySettingsCard({ opsFetch }: { opsFetch: OpsFetcher }) {
   };
 
   return (
-    <div className="bg-panel border border-border rounded-xl p-5 space-y-3.5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[14px] font-semibold text-text">
-          登录 / 注册防刷验证
-        </h2>
+    <div className="bg-panel border border-border rounded-xl overflow-hidden">
+      <div className="px-6 py-4 border-b border-border-soft flex items-center justify-between gap-4">
+        <div>
+          <h2 className="text-[14.5px] font-semibold text-text">登录 / 注册防刷验证</h2>
+          <p className="text-[12px] text-text-mute mt-0.5">
+            防止注册机批量注册与撞库攻击，支持工作量证明与 Cloudflare Turnstile 双层互补
+          </p>
+        </div>
         <span
-          className={`text-[10.5px] px-2 py-0.5 rounded-full ${
+          className={`text-[11px] px-2.5 py-0.5 rounded-full shrink-0 font-medium ${
             configured
               ? "bg-success/15 text-success"
               : "bg-bg border border-border text-text-mute"
           }`}
         >
-          {configured ? "Turnstile + PoW" : powEnabled ? "仅 PoW 生效" : "未开启"}
+          {configured ? "Turnstile + PoW 已启用" : powEnabled ? "仅 PoW 生效" : "未开启"}
         </span>
       </div>
 
-      {msg && (
-        <div
-          className={`px-3 py-2 rounded-lg text-[12px] border ${
-            msg.tone === "ok"
-              ? "bg-success/10 border-success/30 text-success"
-              : "bg-danger/10 border-danger/30 text-danger"
-          }`}
-        >
-          {msg.text}
-        </div>
-      )}
-
       {loading ? (
-        <div className="py-4 text-[12px] text-text-mute text-center">加载中…</div>
+        <div className="py-8 text-[12.5px] text-text-mute text-center">加载中…</div>
       ) : (
-        <div className="space-y-3 text-[12px]">
-          <div className="flex items-center justify-between gap-3">
-            <label className="inline-flex items-center gap-2 cursor-pointer text-text">
-              <Checkbox checked={powEnabled} onChange={setPowEnabled} />
-              <span>工作量证明（PoW）</span>
-            </label>
-            <div className="flex items-center gap-1.5">
-              <span className="text-text-mute">难度</span>
-              <input
-                type="number"
-                min={12}
-                max={24}
-                value={powDifficulty}
-                onChange={(e) => setPowDifficulty(e.target.value)}
-                className="w-16 h-7 px-2 rounded-md bg-bg border border-border text-[12px] tabular-nums text-text"
-              />
-              <span className="text-text-mute">bit</span>
+        <>
+          <div className="px-6 divide-y divide-border-soft">
+            {/* PoW 行 */}
+            <div className="py-4 grid grid-cols-1 md:grid-cols-[260px_1fr] gap-3 md:gap-8 items-start">
+              <div>
+                <div className="text-[13px] font-medium text-text">工作量证明（PoW）</div>
+                <p className="text-[12px] text-text-mute mt-0.5">
+                  浏览器后台静默计算，默认 18 bit 约 200ms，大幅拉高批量脚本算力成本
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-5 pt-0.5">
+                <label className="inline-flex items-center gap-2 cursor-pointer text-[13px] text-text">
+                  <Checkbox checked={powEnabled} onChange={setPowEnabled} />
+                  <span>{powEnabled ? "已开启" : "已关闭"}</span>
+                </label>
+                <div className="flex items-center gap-2 text-[12.5px]">
+                  <span className="text-text-mute">难度</span>
+                  <input
+                    type="number"
+                    min={12}
+                    max={24}
+                    value={powDifficulty}
+                    onChange={(e) => setPowDifficulty(e.target.value)}
+                    className="w-20 h-9 px-2.5 rounded-lg bg-bg border border-border text-[13px] tabular-nums text-text outline-none focus:border-brand focus:bg-panel"
+                  />
+                  <span className="text-text-mute">bit（推荐 16–20）</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Cloudflare Turnstile 行 */}
+            <div className="py-4 grid grid-cols-1 md:grid-cols-[260px_1fr] gap-3 md:gap-8 items-start">
+              <div>
+                <div className="text-[13px] font-medium text-text">Cloudflare Turnstile</div>
+                <p className="text-[12px] text-text-mute mt-0.5">
+                  无感人机验证，填写 Site Key 与 Secret Key 后自动在登录/注册页启用
+                </p>
+              </div>
+              <div className="space-y-3 max-w-[680px]">
+                <label className="inline-flex items-center gap-2 cursor-pointer text-[13px] text-text pt-0.5">
+                  <Checkbox
+                    checked={turnstileEnabled}
+                    onChange={setTurnstileEnabled}
+                  />
+                  <span>启用 Cloudflare Turnstile 人机验证</span>
+                </label>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <label className="block space-y-1.5">
+                    <span className="text-[12px] font-medium text-text-soft">
+                      Site Key（客户端公钥）
+                    </span>
+                    <input
+                      type="text"
+                      value={turnstileSiteKey}
+                      onChange={(e) => setTurnstileSiteKey(e.target.value)}
+                      placeholder="0x4AAAAAAA..."
+                      className="w-full h-9 px-3 rounded-lg bg-bg border border-border text-[12.5px] font-mono text-text outline-none focus:border-brand focus:bg-panel transition-colors"
+                    />
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="text-[12px] font-medium text-text-soft flex items-center justify-between gap-2">
+                      <span>Secret Key（服务端私钥）</span>
+                      {secretPreview && (
+                        <span className="text-[11px] text-success font-normal font-mono">
+                          已存 {secretPreview}
+                        </span>
+                      )}
+                    </span>
+                    <input
+                      type="password"
+                      value={turnstileSecretKey}
+                      onChange={(e) => setTurnstileSecretKey(e.target.value)}
+                      placeholder="留空则保留当前已存 Secret Key"
+                      className="w-full h-9 px-3 rounded-lg bg-bg border border-border text-[12.5px] font-mono text-text outline-none focus:border-brand focus:bg-panel transition-colors"
+                    />
+                  </label>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="pt-2 border-t border-border-soft space-y-2.5">
-            <label className="inline-flex items-center gap-2 cursor-pointer text-text">
-              <Checkbox
-                checked={turnstileEnabled}
-                onChange={setTurnstileEnabled}
-              />
-              <span>启用 Cloudflare Turnstile 人机验证</span>
-            </label>
-
-            <label className="block space-y-1">
-              <span className="text-[11.5px] text-text-mute">
-                Turnstile Site Key（客户端公钥）
-              </span>
-              <input
-                type="text"
-                value={turnstileSiteKey}
-                onChange={(e) => setTurnstileSiteKey(e.target.value)}
-                placeholder="0x4AAAAAAA..."
-                className="w-full h-8 px-2.5 rounded-lg bg-bg border border-border text-[11.5px] font-mono text-text"
-              />
-            </label>
-
-            <label className="block space-y-1">
-              <span className="text-[11.5px] text-text-mute flex items-center justify-between">
-                <span>Turnstile Secret Key（服务端私钥）</span>
-                {secretPreview && (
-                  <span className="text-success font-mono">{secretPreview}</span>
-                )}
-              </span>
-              <input
-                type="password"
-                value={turnstileSecretKey}
-                onChange={(e) => setTurnstileSecretKey(e.target.value)}
-                placeholder="留空则保留当前已存 Secret Key"
-                className="w-full h-8 px-2.5 rounded-lg bg-bg border border-border text-[11.5px] font-mono text-text"
-              />
-            </label>
-          </div>
-
-          <div className="pt-1">
+          <div className="px-6 py-3 bg-bg/40 border-t border-border-soft flex items-center justify-between gap-4">
+            <div className="text-[12px]">
+              {msg && (
+                <span className={msg.tone === "ok" ? "text-success" : "text-danger"}>
+                  {msg.text}
+                </span>
+              )}
+            </div>
             <button
               type="button"
               disabled={saving}
               onClick={() => void handleSave()}
-              className="px-4 h-9 rounded-lg bg-brand hover:bg-brand-strong text-white text-[13px] font-medium disabled:opacity-50"
+              className="px-4 h-9 rounded-lg bg-brand hover:bg-brand-strong text-white text-[13px] font-medium disabled:opacity-50 shrink-0 transition-colors"
             >
               {saving ? "保存中…" : "保存防刷配置"}
             </button>
           </div>
-        </div>
+        </>
       )}
     </div>
   );
