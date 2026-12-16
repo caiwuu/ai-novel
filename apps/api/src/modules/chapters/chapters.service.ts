@@ -159,9 +159,9 @@ export class ChaptersService {
         nextOrder = (last?.order ?? 0) + 1;
       }
 
-      // 全书 number 始终递增（不会因 insertAfter 重排）
+      // 全书 number 始终递增（排除已软删章节，避免删章后新建跳号）
       const maxNumber = await tx.chapter.aggregate({
-        where: { workId },
+        where: { workId, deletedAt: null },
         _max: { number: true },
       });
       const number = (maxNumber._max.number ?? 0) + 1;
