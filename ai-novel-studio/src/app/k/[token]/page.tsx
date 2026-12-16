@@ -24,6 +24,7 @@ import {
   UsersPanel,
   WorksPanel,
 } from "./panels";
+import { BillingPanel } from "./billing-panel";
 import type { OpsFetcher, OpsTab, OverviewData } from "./types";
 
 const SESSION_KEY_PREFIX = "ai-novel:ops-key:";
@@ -58,6 +59,7 @@ const NAV_GROUPS: Array<{
     items: [
       { key: "users", label: "用户管理", desc: "套餐、配额与账号详情", icon: IconUsers },
       { key: "works", label: "全站作品", desc: "作品产出与活跃度", icon: IconBooks },
+      { key: "billing", label: "财务与支付", desc: "订单流水与支付宝当面付", icon: IconSparkle },
     ],
   },
   {
@@ -385,6 +387,7 @@ export default function OpsConsolePage() {
             {tab === "users" && <UsersPanel opsFetch={opsFetch} />}
             {tab === "works" && <WorksPanel opsFetch={opsFetch} />}
             {tab === "ai" && <AiMonitorPanel opsFetch={opsFetch} />}
+            {tab === "billing" && <BillingPanel opsFetch={opsFetch} />}
             {tab === "system" && <SystemHealthPanel opsFetch={opsFetch} />}
             {tab === "settings" && <SiteSettingsPanel opsFetch={opsFetch} />}
           </div>

@@ -30,6 +30,7 @@ model User {
   displayName     String?
   avatarUrl       String?
   plan            String    @default("free") // free | pro | team
+  planExpiresAt   DateTime?
   isSuspended     Boolean   @default(false)
   lastSeenAt      DateTime?
   createdAt       DateTime  @default(now())
@@ -52,6 +53,7 @@ model User {
   onboarding   WorkOnboarding[]
   exports      ExportTask[]
   quotas       UserQuota[]
+  paymentOrders PaymentOrder[]
 }
 
 model Account {
@@ -777,4 +779,30 @@ model SiteConfig {
   key       String   @id
   value     Json
   updatedAt DateTime @updatedAt
+}
+
+/// 支付订单（支付宝当面付等会员订阅订单）
+model PaymentOrder {
+  id           String    @id // ULID
+  outTradeNo   String    @unique
+  userId       String
+  planCode     String    // pro_month | pro_quarter | pro_year | team_month | team_year
+  targetPlan   String    // pro | team
+  durationDays Int
+  subject      String
+  amountFen    Int       // 单位：分（如 2900 = ¥29.00）
+  provider     String    @default("alipay_f2f")
+  status       String    @default("pending") // pending | paid | closed | failed
+  qrCode       String?
+  tradeNo      String?   // 支付宝交易号
+  buyerLogonId String?
+  paidAt       DateTime?
+  expiresAt    DateTime
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
 }

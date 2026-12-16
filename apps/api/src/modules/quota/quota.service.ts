@@ -153,10 +153,14 @@ export class QuotaService {
   private async getPlan(userId: string): Promise<Plan> {
     const u = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { plan: true },
+      select: { plan: true, planExpiresAt: true },
     });
     const p = (u?.plan as Plan) ?? "free";
-    return PLAN_LIMITS[p] ? p : "free";
+    if (!PLAN_LIMITS[p]) return "free";
+    if (p !== "free" && u?.planExpiresAt && u.planExpiresAt.getTime() < Date.now()) {
+      return "free";
+    }
+    return p;
   }
 
   // -------------------------------------------------------------------------

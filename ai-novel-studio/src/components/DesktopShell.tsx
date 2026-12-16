@@ -42,6 +42,7 @@ const navItems: NavItem[] = [
   { href: "/worldview", label: "世界观设定", icon: IconGlobe },
   { href: "/ai-history", label: "AI写作记录", icon: IconHistory },
   { href: "/stats", label: "作品数据", icon: IconChartBar },
+  { href: "/pricing", label: "会员中心", icon: IconSparkle },
   { href: "/trash", label: "回收站", icon: IconTrash },
 ];
 

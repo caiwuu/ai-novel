@@ -1797,10 +1797,13 @@ function UsagePanel() {
             周期：今日（{data.asOfDay}） · 本月（{data.asOfMonth}）· 时区 UTC+8
           </div>
         </div>
-        {enforced && data.plan === "free" && (
-          <span className="text-[11px] px-2.5 py-1 rounded-full bg-brand-soft text-brand shrink-0">
-            Pro 即将开放
-          </span>
+        {enforced && (
+          <Link
+            href="/pricing"
+            className="text-[11.5px] px-3 py-1.5 rounded-lg bg-brand text-white hover:opacity-90 font-medium shrink-0 transition-opacity"
+          >
+            {data.plan === "free" ? "升级 Pro" : "续费 / 升级"}
+          </Link>
         )}
       </div>
 

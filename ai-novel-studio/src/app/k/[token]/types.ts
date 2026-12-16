@@ -3,6 +3,7 @@ export type OpsTab =
   | "users"
   | "works"
   | "ai"
+  | "billing"
   | "system"
   | "settings";
 

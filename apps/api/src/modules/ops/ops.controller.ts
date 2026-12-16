@@ -16,6 +16,8 @@ import * as crypto from "node:crypto";
 import { Public } from "../../common/tenant.guard";
 import { ACCESS_COOKIE } from "../auth/cookies";
 import { JwtAuthService } from "../auth/jwt.service";
+import { AlipayService } from "../billing/alipay.service";
+import { BillingService } from "../billing/billing.service";
 import { OpsService, type SiteSettingsData } from "./ops.service";
 
 function safeEqual(a: string, b: string): boolean {
@@ -35,6 +37,8 @@ export class OpsController {
     private readonly config: ConfigService,
     private readonly jwt: JwtAuthService,
     private readonly ops: OpsService,
+    private readonly billing: BillingService,
+    private readonly alipay: AlipayService,
   ) {}
 
   private assertAccess(
@@ -221,5 +225,71 @@ export class OpsController {
     this.assertAccess(hash, req);
     const settings = await this.ops.updateSiteSettings(body);
     return { settings };
+  }
+
+  // =========================================================================
+  // 财务与支付宝当面付配置
+  // =========================================================================
+
+  @Get("billing/overview")
+  async billingOverview(@Param("hash") hash: string, @Req() req: Request) {
+    this.assertAccess(hash, req);
+    return this.billing.getAdminBillingOverview();
+  }
+
+  @Get("billing/orders")
+  async billingOrders(
+    @Param("hash") hash: string,
+    @Req() req: Request,
+    @Query("status") status?: string,
+    @Query("q") q?: string,
+    @Query("limit") limit?: string,
+  ) {
+    this.assertAccess(hash, req);
+    return this.billing.listAdminOrders({
+      status,
+      q,
+      limit: limit ? Number(limit) : 50,
+    });
+  }
+
+  @Post("billing/orders/:outTradeNo/sync")
+  async syncBillingOrder(
+    @Param("hash") hash: string,
+    @Param("outTradeNo") outTradeNo: string,
+    @Req() req: Request,
+  ) {
+    this.assertAccess(hash, req);
+    return this.billing.queryOrder("", outTradeNo, true);
+  }
+
+  @Patch("billing/alipay")
+  async updateAlipayConfig(@Param("hash") hash: string, @Req() req: Request) {
+    this.assertAccess(hash, req);
+    const body = (req.body && typeof req.body === "object"
+      ? req.body
+      : {}) as Record<string, unknown>;
+    return this.alipay.saveConfig({
+      enabled: typeof body.enabled === "boolean" ? body.enabled : undefined,
+      appId: typeof body.appId === "string" ? body.appId : undefined,
+      appPrivateKey:
+        typeof body.appPrivateKey === "string" ? body.appPrivateKey : undefined,
+      alipayPublicKey:
+        typeof body.alipayPublicKey === "string" ? body.alipayPublicKey : undefined,
+      sandbox: typeof body.sandbox === "boolean" ? body.sandbox : undefined,
+      notifyUrl: typeof body.notifyUrl === "string" ? body.notifyUrl : undefined,
+      qrTtlSec:
+        typeof body.qrTtlSec === "number"
+          ? body.qrTtlSec
+          : typeof body.qrTtlSec === "string" && body.qrTtlSec
+            ? Number(body.qrTtlSec)
+            : undefined,
+    });
+  }
+
+  @Post("billing/alipay/test")
+  async testAlipayConfig(@Param("hash") hash: string, @Req() req: Request) {
+    this.assertAccess(hash, req);
+    return this.alipay.testConnectivity();
   }
 }
