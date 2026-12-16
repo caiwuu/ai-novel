@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { TopBar } from "@/components/TopBar";
+import { SiteAnnouncementBanner } from "@/components/SiteAnnouncementBanner";
 
 /**
  * (work) 路由组全员依赖 useSearchParams（?work= 透传），
@@ -9,6 +10,7 @@ import { TopBar } from "@/components/TopBar";
 export default function WorkLayout({ children }: { children: React.ReactNode }) {
   return (
     <Suspense fallback={null}>
+      <SiteAnnouncementBanner />
       <div className="topbar-host">
         <TopBar />
       </div>

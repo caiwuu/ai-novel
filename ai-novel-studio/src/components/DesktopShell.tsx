@@ -19,6 +19,7 @@ import {
 } from "./icons";
 import { useTodayStatsState } from "@/lib/hooks/useTodayStats";
 import { CommandPalette } from "./CommandPalette";
+import { SiteAnnouncementBanner } from "./SiteAnnouncementBanner";
 import {
   HelpMenu,
   NotificationMenu,
@@ -49,6 +50,7 @@ export function DesktopShell({ children }: { children: React.ReactNode }) {
     <div className="flex-1 flex min-h-0 bg-bg overflow-hidden">
       <DesktopSidebar />
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        <SiteAnnouncementBanner />
         <DesktopTopBar />
         <main className="flex-1 min-h-0 overflow-y-auto">
           <div className="px-8 py-6 max-w-[1280px] mx-auto">{children}</div>
