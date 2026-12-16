@@ -75,6 +75,7 @@ services:
       OPS_HASH: ${OPS_HASH:-}
       OPS_ACCESS_KEY: ${OPS_ACCESS_KEY:-}
       OPS_ADMIN_EMAILS: ${OPS_ADMIN_EMAILS:-}
+      ALIPAY_PROXY: ${ALIPAY_PROXY:-}
     volumes:
       - exports_data:/data/exports
     depends_on:

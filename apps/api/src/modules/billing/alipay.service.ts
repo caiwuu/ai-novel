@@ -9,6 +9,9 @@
  *   testConnectivity（网关与签名连通性检测）。
  */
 import * as crypto from "node:crypto";
+import * as http from "node:http";
+import * as https from "node:https";
+import * as tls from "node:tls";
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Prisma } from "@prisma/client";
@@ -305,7 +308,20 @@ export class AlipayService {
 
     const gateway = cfg.sandbox ? SANDBOX_GATEWAY : PROD_GATEWAY;
     const body = new URLSearchParams(params).toString();
-    const res = await fetch(gateway, {
+    const proxyUrl = (this.config.get<string>("ALIPAY_PROXY") ?? "").trim();
+
+    const text = proxyUrl
+      ? await this.postViaHttpProxy(gateway, body, proxyUrl)
+      : await this.postDirect(gateway, body);
+
+    const json = JSON.parse(text) as Record<string, unknown>;
+    const respKey = `${method.replace(/\./g, "_")}_response`;
+    const payload = (json[respKey] ?? {}) as T;
+    return payload;
+  }
+
+  private async postDirect(url: string, body: string): Promise<string> {
+    const res = await fetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded;charset=utf-8",
@@ -313,15 +329,101 @@ export class AlipayService {
       body,
       signal: AbortSignal.timeout(15_000),
     });
-
     if (!res.ok) {
       throw new Error(`支付宝网关 HTTP ${res.status}`);
     }
+    return res.text();
+  }
 
-    const json = (await res.json()) as Record<string, unknown>;
-    const respKey = `${method.replace(/\./g, "_")}_response`;
-    const payload = (json[respKey] ?? {}) as T;
-    return payload;
+  /** 通过 HTTP CONNECT 隧道代理访问支付宝网关（仅影响支付宝请求，零外部依赖） */
+  private postViaHttpProxy(
+    targetUrl: string,
+    body: string,
+    proxyUrl: string,
+  ): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const target = new URL(targetUrl);
+      const proxy = new URL(proxyUrl);
+      const targetPort = Number(target.port || 443);
+      const proxyPort = Number(proxy.port || 80);
+
+      const connectHeaders: Record<string, string> = {
+        Host: `${target.hostname}:${targetPort}`,
+      };
+      if (proxy.username || proxy.password) {
+        const auth = Buffer.from(
+          `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`,
+        ).toString("base64");
+        connectHeaders["Proxy-Authorization"] = `Basic ${auth}`;
+      }
+
+      const connectReq = http.request({
+        host: proxy.hostname,
+        port: proxyPort,
+        method: "CONNECT",
+        path: `${target.hostname}:${targetPort}`,
+        headers: connectHeaders,
+        timeout: 15_000,
+      });
+
+      connectReq.on("error", (err) => reject(new Error(`代理连接失败: ${err.message}`)));
+      connectReq.on("timeout", () => {
+        connectReq.destroy();
+        reject(new Error("代理连接超时"));
+      });
+
+      connectReq.on("connect", (res, socket) => {
+        if (res.statusCode !== 200) {
+          socket.destroy();
+          reject(new Error(`代理 CONNECT 失败: HTTP ${res.statusCode}`));
+          return;
+        }
+
+        const tlsSocket = tls.connect({
+          socket,
+          servername: target.hostname,
+        });
+
+        const req = https.request(
+          {
+            hostname: target.hostname,
+            port: targetPort,
+            path: target.pathname + target.search,
+            method: "POST",
+            createConnection: () => tlsSocket,
+            headers: {
+              Host: target.hostname,
+              "Content-Type": "application/x-www-form-urlencoded;charset=utf-8",
+              "Content-Length": Buffer.byteLength(body, "utf8"),
+              Connection: "close",
+            },
+            timeout: 15_000,
+          },
+          (httpsRes) => {
+            const chunks: Buffer[] = [];
+            httpsRes.on("data", (c: Buffer) => chunks.push(c));
+            httpsRes.on("end", () => {
+              const text = Buffer.concat(chunks).toString("utf8");
+              if ((httpsRes.statusCode ?? 500) >= 400) {
+                reject(new Error(`支付宝网关 HTTP ${httpsRes.statusCode}`));
+              } else {
+                resolve(text);
+              }
+            });
+          },
+        );
+
+        req.on("error", (err) => reject(new Error(`支付宝请求失败: ${err.message}`)));
+        req.on("timeout", () => {
+          req.destroy();
+          reject(new Error("支付宝网关请求超时"));
+        });
+        req.write(body);
+        req.end();
+      });
+
+      connectReq.end();
+    });
   }
 
   async precreate(input: {
