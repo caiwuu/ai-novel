@@ -142,20 +142,20 @@ html {
   background: #fb923c;
   color: #fff;
 }
-/* 场景分隔：正文里的一条真实节点，标出"这里换场了" */
-.tiptap-content .ProseMirror .an-scene-break {
+/* 场景分隔：正文里的一条真实节点，标出"这里换场了"；第 1 场顶部标头也共用此样式 */
+.an-scene-break {
   display: flex;
   align-items: center;
   gap: 10px;
   margin: 1.4em 0;
   user-select: none;
 }
-.tiptap-content .ProseMirror .an-scene-break__line {
+.an-scene-break__line {
   flex: 1;
   height: 1px;
   background: var(--color-border);
 }
-.tiptap-content .ProseMirror .an-scene-break__label {
+.an-scene-break__label {
   font-size: 11.5px;
   color: var(--color-text-mute);
   letter-spacing: 0.04em;
