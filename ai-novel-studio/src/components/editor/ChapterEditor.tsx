@@ -229,7 +229,7 @@ export default function ChapterEditor({
     const pos = ed.state.selection.from;
     let sceneId = `${cid}__lead`;
     ed.state.doc.descendants((node, p) => {
-      if (p >= pos) return false; // 已经越过光标，后面的不用看了
+      if (p > pos) return false; // 严格越过光标后再停；点在 sceneBreak 节点本身上（p === pos）应算入该场
       if (node.type.name === "sceneBreak" && node.attrs?.sceneId) {
         sceneId = node.attrs.sceneId as string;
       }
