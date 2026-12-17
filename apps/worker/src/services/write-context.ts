@@ -97,6 +97,7 @@ function parseBeats(raw: unknown): Array<{ type: string; desc: string }> {
 export async function loadWriteContext(
   chapterId: string,
   cursorOffset?: number,
+  opts?: { prefixMax?: number },
 ): Promise<WriteContextDTO> {
   const prisma = getPrisma();
   const chapter = await prisma.chapter.findUnique({
@@ -115,7 +116,8 @@ export async function loadWriteContext(
   const plain = chapter.plainText ?? "";
   const workQuoteStyle = await detectWorkQuoteStyle(prisma, chapter.workId);
   const offset = Math.min(cursorOffset ?? plain.length, plain.length);
-  const cursorPrefix = plain.slice(Math.max(0, offset - PREFIX_MAX), offset);
+  const prefixMax = opts?.prefixMax ?? PREFIX_MAX;
+  const cursorPrefix = plain.slice(Math.max(0, offset - prefixMax), offset);
 
   // 带几章前文由用户设置决定：-1 = 全部（仍受 PREV_HARD_CAP 约束），0 = 不带，默认 3。
   // 必须和 api 端 ContextBuilderService 同口径，否则右栏预览与真实续写对不上。

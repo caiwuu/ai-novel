@@ -696,6 +696,7 @@ async function processContinueTask(task: {
     const context = await loadWriteContext(
       input.chapterId,
       input.cursorOffset ?? undefined,
+      continueType === "continue_to_end" ? { prefixMax: 2600 } : undefined,
     );
     const builder = CONTINUE_BUILDERS[continueType];
     const built = applySampling(

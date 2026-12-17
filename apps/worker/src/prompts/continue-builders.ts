@@ -413,24 +413,116 @@ ${NO_WRAP_UP}
   },
 };
 
+const TO_END_LENGTH_BUDGET: Record<ContinuePromptContext["length"], [number, number]> = {
+  short: [260, 420],
+  normal: [500, 780],
+  long: [850, 1300],
+};
+
+const TO_END_MAX_TOKENS: Record<ContinuePromptContext["length"], number> = {
+  short: 900,
+  normal: 1600,
+  long: 2600,
+};
+
+const TO_END_RULES_TAIL = `【接续】
+- 从上文最后一个字的**下一刻**接着写，不要复述、不要改写、不要总结上文已有的句子。
+- 不要重新交代已经交代过的背景、身份、动机。
+- 保持作者已经建立的人称、时态、视角、语气，不要中途换 POV。
+
+【场景与转场】
+- 优先围绕「本章目标」推进：如果剩余目标在当前地点就能完成，留在当前场景把戏演透；如果剩余目标明确需要换地点或推进时间，允许用干净简洁的动作/空行自然过渡，不要生硬瞬移。
+- 上文出现过的在场者、物件、伤势、天色、声响要保持一致。
+
+【设定纪律】
+- 标了【禁忌·不可违反】的世界规则是硬红线，任何情节都不能突破。
+- 标为【暗线】的人物关系读者尚不知情：只能写成潜台词、迟疑、回避、言外之意，绝不许点破。
+- 未回收伏笔可以呼应、可以加深，但不要在本章草率揭晓全书谜底（除非本章目标明确要求揭晓）。`;
+
+function buildToEndUser(ctx: ContinuePromptContext): string {
+  const wc = ctx.context;
+  const [minW, maxW] = TO_END_LENGTH_BUDGET[ctx.length];
+  const tail = (wc.chapter.cursorPrefix || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(-40);
+  const hasGoal = Boolean(wc.chapter.goal && wc.chapter.goal.trim());
+  const isEmpty = !(wc.chapter.cursorPrefix || "").trim() && !wc.currentScene?.text;
+
+  const goalBlock = hasGoal
+    ? `【本章目标——最高优先级，必须对照完成】
+${wc.chapter.goal!.trim()}
+执行要求：
+1. 先仔细核对下方「本章已写正文」，区分本章目标里哪些节点已经发生、哪些尚未完成；
+2. 已经写过的情节绝对不要重复；
+3. **尚未完成的目标节点必须按逻辑顺序完整演出来**，紧扣目标推进，严禁丢开本章目标自由发挥跑偏到无关支线；
+4. 全部本章目标落地后，自然收束本章并在最后一句留一个紧扣本章结果的具体钩子。`
+    : `【本章目标】暂未填写。请紧扣「当前卷定位」与已写正文，把当前冲突推向明确落点并留钩子收尾。`;
+
+  const currentSceneMeta = wc.currentScene
+    ? [
+        wc.currentScene.title ? `当前场：${wc.currentScene.title}` : null,
+        wc.currentScene.location ? `地点：${wc.currentScene.location}` : null,
+        wc.currentScene.storyTime ? `时间：${wc.currentScene.storyTime}` : null,
+        wc.currentScene.povName ? `视角：${wc.currentScene.povName}` : null,
+        wc.currentScene.goal ? `本场小目标：${wc.currentScene.goal}` : null,
+      ]
+        .filter(Boolean)
+        .join("｜")
+    : "";
+
+  return `《${wc.workMeta.genre || "网文"}》故事五字段（主线内核）：${fmtCore(wc.core)}
+${fmtVolume(wc.volume)}
+
+主要角色：
+${fmtChars(wc)}
+${fmtRelations(wc.relations)}
+
+世界规则：
+${fmtRules(wc)}
+
+前文章节摘要：
+${fmtPrev(wc.prevSummaries)}
+${fmtPrevDigest(wc.prevChapterDigest)}
+${fmtSceneTrail(wc.recentScenes)}
+${fmtBeats(wc.chapterBeats)}
+${fmtFores(wc.openForeshadows)}${fmtMaterials(wc.materials)}
+
+当前章：第${wc.chapter.number}章 · ${wc.chapter.title}
+${goalBlock}
+${currentSceneMeta ? `\n${currentSceneMeta}` : ""}
+${
+  isEmpty
+    ? "\n【本章尚未动笔】请直接从本章目标的第一个事件开篇，完整推进至本章结尾并留下钩子。"
+    : `\n本章已写正文（用于核对本章目标已完成进度与紧接落笔）：\n${wc.chapter.cursorPrefix}`
+}
+
+任务：写到章末——把本章剩余未完成的目标演完并合理收尾，最后一句给出具体钩子，不要总结、不要说教。
+${tail ? `衔接点：上文最后停在「${tail}」，你的第一句必须是它之后发生的事，不能复述或改写。\n` : ""}参考篇幅：${minW} ~ ${maxW} 字（优先保证把未完成的本章目标写完整、不仓促烂尾，也不要注水拖沓）。
+${ctx.hint ? `用户额外提示（优先级高于默认写法）：${ctx.hint}\n` : ""}
+现在直接输出续写至章末的正文。`;
+}
+
 export const continueToEndBuilder: PromptBuilder<ContinuePromptContext> = {
   build(ctx): PromptBuildResult {
-    // 章末续写比段落更宽：至少给 800 tokens / 600 字预算，避免半途断
+    const [minW, maxW] = TO_END_LENGTH_BUDGET[ctx.length];
     return {
-      system: `你是网文章末续写师。把当前章节合理收尾，并在最后留下一个具体的钩子（人 / 事 / 物 / 一句话）。
-${lengthRule(ctx.length)}
-${formatRules(ctx)}
+      system: `你是网文章末收尾师。你的核心职责是：紧扣「本章目标」，对照已写正文把**尚未完成的本章目标节点**顺畅演完，把当前章节完整收尾，并在最后留下一个具体的章末钩子。
+
+【篇幅与完整度】
+参考篇幅 ${minW} ~ ${maxW} 字（含标点）。与普通段内续写不同，你必须把本章剩余目标演完并落到完整结尾句，不要停在半路。
+
+${proseGuard(ctx.context.quoteStyle ?? "curly")}
+${TO_END_RULES_TAIL}
+
 【章末专项】
-- 钩子必须是"新出现的具体事物"：一个人推门进来、一件东西不见了、一句听不懂的话，而不是"他预感到危险"这种情绪预告。
+- 第一原则是对齐「本章目标」：目标里要求发生的事件、冲突结果、信息揭示或人物抉择必须实实在在写出来，不能自由发挥写成无关剧情。
+- 钩子必须是"新出现的具体事物或紧扣本章结果的反转"：一个人推门进来、一件东西不见了、一句打破局面的话，而不是"他预感到危险"这种空洞情绪预告。
 - 钩子句独立成段，前后留白，给读者冲击。
-- 收尾不是总结：不要回顾本章发生了什么，不要点题，不要给人物一段感想。
-- 本章遗留的问题可以不解决，但当前这一场戏要有明确落点（谁赢了一步 / 谁失去了什么）。`,
-      user: buildUser(
-        ctx,
-        "章末续写：把这章收完，并在最后一句给读者下一个具体钩子，不要总结，不要说教",
-      ),
-      temperature: 0.8,
-      maxTokens: Math.max(LENGTH_MAX_TOKENS[ctx.length], 1000),
+- 收尾不是总结：不要回顾本章发生了什么，不要点题，不要给人物一段说教感想。`,
+      user: buildToEndUser(ctx),
+      temperature: 0.75,
+      maxTokens: TO_END_MAX_TOKENS[ctx.length],
       responseFormatKind: "text",
     };
   },
