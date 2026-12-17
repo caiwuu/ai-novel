@@ -834,6 +834,33 @@ export function WriteShell() {
   const [currentSceneId, setCurrentSceneId] = useState<string | null>(null);
   // 正文里 sceneBreak 增删后右栏列表要跟上；保存成功时 +1（切场是后端在保存时算的）
   const [sceneEpoch, setSceneEpoch] = useState(0);
+  // 第 1 场标头：多场或第 1 场有标题时在正文顶部展示同款 an-scene-break，避免视觉上像第 1 场漏插
+  const [firstSceneTitle, setFirstSceneTitle] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!activeChapterId) {
+      setFirstSceneTitle(null);
+      return;
+    }
+    let alive = true;
+    apiScenes
+      .listByChapter(activeChapterId)
+      .then((list) => {
+        if (!alive) return;
+        const first = list[0];
+        if (list.length > 1 || first?.title) {
+          setFirstSceneTitle(first?.title?.trim() || "第 1 场");
+        } else {
+          setFirstSceneTitle(null);
+        }
+      })
+      .catch(() => {
+        if (alive) setFirstSceneTitle(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [activeChapterId, sceneEpoch]);
 
   /**
    * 跳到正文里的某一场。
@@ -1267,6 +1294,7 @@ export function WriteShell() {
           onSnapshotBeforeAi={handleSnapshotBeforeAi}
           onCurrentSceneChange={setCurrentSceneId}
           onOpenRevisions={() => setRevisionsOpen(true)}
+          firstSceneTitle={firstSceneTitle}
           docEpoch={docEpoch}
           focusMode={focusMode}
           onToggleFocusMode={toggleFocusMode}

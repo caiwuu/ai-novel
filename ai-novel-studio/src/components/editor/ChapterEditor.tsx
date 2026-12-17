@@ -146,6 +146,8 @@ interface Props {
   /** 选区字数变化（状态栏「选中 N 字」） */
   onSelectionChars?: (n: number) => void;
   /** 专注模式状态（仅用于工具栏按钮高亮） */
+  /** 第 1 场标题（多场或已命名时在正文顶部展示同款分隔标头） */
+  firstSceneTitle?: string | null;
   focusMode?: boolean;
   /** 切换专注模式（点工具栏右侧的 ⤢ 按钮触发） */
   onToggleFocusMode?: () => void;
@@ -167,6 +169,7 @@ export default function ChapterEditor({
   onBubbleAI,
   onCollectSelection,
   onSelectionChars,
+  firstSceneTitle,
   focusMode,
   onToggleFocusMode,
   docEpoch,
@@ -566,6 +569,16 @@ export default function ChapterEditor({
             paddingBottom: prefs.typewriter ? typewriterPad : undefined,
           }}
         >
+          {firstSceneTitle && (
+            <div
+              className="an-scene-break !mt-0 !mb-4 select-none"
+              aria-label={`第 1 场：${firstSceneTitle}`}
+            >
+              <span className="an-scene-break__line" />
+              <span className="an-scene-break__label">{firstSceneTitle}</span>
+              <span className="an-scene-break__line" />
+            </div>
+          )}
           <EditorContent
             editor={editor}
             className={`editor-content tiptap-content outline-none transition-opacity ${

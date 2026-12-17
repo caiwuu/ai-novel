@@ -322,6 +322,8 @@ interface EditorProps {
   onOpenRevisions?: () => void;
   /** 光标移到另一场（右栏场景列表据此高亮当前场） */
   onCurrentSceneChange?: (sceneId: string) => void;
+  /** 第 1 场标题（有分场或已命名时显示在正文顶部，与后续 sceneBreak 视觉统一） */
+  firstSceneTitle?: string | null;
   /** 冲突「放弃本地」强制重置编辑器内容的信号（透传 ChapterEditor） */
   docEpoch?: number;
   /** 专注模式：隐藏标题区与 AI 助手，正文占满；底部续写条与「我卡住了」保留 */
@@ -351,6 +353,7 @@ export function Editor({
   onSnapshotBeforeAi,
   onOpenRevisions,
   onCurrentSceneChange,
+  firstSceneTitle,
   docEpoch,
   focusMode,
   onToggleFocusMode,
@@ -1102,6 +1105,7 @@ export function Editor({
           onDocChange={onDocChange}
           onEditorReady={handleEditorReady}
           onCurrentSceneChange={onCurrentSceneChange}
+          firstSceneTitle={firstSceneTitle}
           onBubbleAI={handleBubbleAI}
           onCollectSelection={handleCollectSelection}
           focusMode={focusMode}
