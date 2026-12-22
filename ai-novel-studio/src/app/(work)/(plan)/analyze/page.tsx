@@ -10,7 +10,7 @@ import {
   IconBookmark,
 } from "@/components/icons";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { SubNav } from "@/components/SubNav";
+import { SubNavHint } from "@/components/SubNav";
 import { waitForTask } from "@/lib/ai-task-wait";
 import { formatApiError } from "@/lib/format-error";
 import { chapterLabel } from "@/lib/chapter-label";
@@ -318,7 +318,7 @@ export default function AnalyzePage() {
   return (
     <div className="flex-1 flex flex-col min-h-0 gap-2 p-2">
       {/* /analyze 不在 SubNav 的 4 个 tab 里，但没有它就只能绕 TopBar 回构思页 */}
-      <SubNav hint="体检结论来自 AI 全书扫描，仅供参考" />
+      <SubNavHint>体检结论来自 AI 全书扫描，仅供参考</SubNavHint>
       <ScrollArea className="flex-1 min-h-0">
       <div className="grid grid-cols-12 gap-2">
         {/* 标题卡 */}

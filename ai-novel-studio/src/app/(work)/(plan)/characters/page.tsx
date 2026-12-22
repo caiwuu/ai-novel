@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { SubNav } from "@/components/SubNav";
+import { SubNavHint } from "@/components/SubNav";
 import { IconPlus, IconLightning, IconBookmark } from "@/components/icons";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToolsHost } from "@/components/tools/ToolsHost";
@@ -220,9 +220,7 @@ function CharactersInner() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 gap-2 p-2">
-      <SubNav
-        hint={`${list.length} 个角色 · 主角 ${heroCount} / 配角 ${otherCount}`}
-      />
+      <SubNavHint>{`${list.length} 个角色 · 主角 ${heroCount} / 配角 ${otherCount}`}</SubNavHint>
 
       <div className="flex-1 grid grid-cols-12 gap-2 min-h-0">
         {/* 左：人物列表 */}

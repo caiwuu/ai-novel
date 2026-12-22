@@ -4,7 +4,7 @@ import { WorldTimeline } from "@/components/WorldTimeline";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { SubNav } from "@/components/SubNav";
+import { SubNavHint } from "@/components/SubNav";
 import { IconPlus, IconGlobe, IconLightning } from "@/components/icons";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useToolsHost } from "@/components/tools/ToolsHost";
@@ -217,7 +217,7 @@ function WorldInner() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 gap-2 p-2">
-      <SubNav hint="世界观一旦自相矛盾，就再难补救" />
+      <SubNavHint>世界观一旦自相矛盾，就再难补救</SubNavHint>
 
       <div className="flex-1 grid grid-cols-12 gap-2 min-h-0">
         {/* 左：分类 */}

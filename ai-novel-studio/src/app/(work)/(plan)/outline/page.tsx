@@ -10,7 +10,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { SubNav } from "@/components/SubNav";
+import { SubNavHint } from "@/components/SubNav";
 import {
   IconPlus,
   IconCheckCircle,
@@ -167,7 +167,7 @@ function OutlineInner() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 gap-2 p-2">
-      <SubNav hint="鸟瞰式大纲：以卷与章为单位查看进度" />
+      <SubNavHint>鸟瞰式大纲：以卷与章为单位查看进度</SubNavHint>
 
       <ScrollArea className="flex-1 min-h-0">
         <div className="bg-panel rounded-xl shadow-sm p-5 mb-2 flex items-center justify-between gap-4 flex-wrap">

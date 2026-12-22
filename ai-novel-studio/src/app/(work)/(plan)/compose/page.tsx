@@ -12,7 +12,7 @@ import {
   IconCheckCircle,
   IconAlertTriangle,
 } from "@/components/icons";
-import { SubNav } from "@/components/SubNav";
+import { SubNavHint } from "@/components/SubNav";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   api,
@@ -282,7 +282,7 @@ function ComposeInner() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 gap-2 p-2">
-      <SubNav hint={renderSaveHint(saveState)} />
+      <SubNavHint>{renderSaveHint(saveState)}</SubNavHint>
 
       <div className="flex-1 grid grid-cols-12 gap-2 min-h-0">
         {/* 左：故事内核 5 字段 */}

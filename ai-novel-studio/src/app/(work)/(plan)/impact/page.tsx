@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ImpactItem, ImpactLevel, ImpactRunDetail, ImpactRunSummary, ImpactVerdict } from "@ai-novel/shared";
-import { SubNav } from "@/components/SubNav";
+import { SubNavHint } from "@/components/SubNav";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select } from "@/components/ui/select";
 import { apiAiTasks, apiChapters, apiImpact, type ChapterSummary } from "@/lib/api";
@@ -130,7 +130,7 @@ export default function ImpactPage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 gap-2 p-2">
-      <SubNav hint="只列出影响，不会改动你的正文" />
+      <SubNavHint>只列出影响，不会改动你的正文</SubNavHint>
       {loadError && <p className="bg-panel rounded-xl px-4 py-3 text-[13px] text-danger">{loadError}</p>}
       <div className="flex-1 min-h-0 grid grid-cols-[360px_minmax(0,1fr)] gap-2">
         <ScrollArea className="min-h-0 bg-panel rounded-xl shadow-sm">
