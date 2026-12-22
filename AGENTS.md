@@ -1,5 +1,14 @@
 # AI 小说工坊 — 开发说明
 
+> **开工前必读：[`产品文档.md`](./产品文档.md)**
+>
+> 产品的宗旨是让长篇小说像软件项目一样，可以被设计、被理解、被安全地修改。核心是与正文同步的**故事模型**，不是三栏界面，也不是更多的 AI 生成按钮。
+>
+> - 做任何功能、交互或提示词改动前，先读第 1、3 章和第 5 章对应小节，并用附录 B 自查。纯修 bug、部署、依赖类工作可以略过。
+> - 产品方向以 `产品文档.md` 为准。`REQUIREMENTS.md`（由界面原型倒推）、`讨论.md`（后端实现方案）和本文件的进度记录与它冲突时，听它的。
+> - 现有代码尚未达到该文档的要求（差距见第 9 章），不要拿现有实现反推产品意图。
+> - 第 13 章是已拍板的决定，直接照做：首批用户是连载网文作者；写作 / 构思 / 分析合并为一个工作台；取消综合健康分；内核验证通过前暂停新增 AI 生成功能；产品名暂不改。要改变其中任何一项，先问产品负责人。
+
 ## 仓库结构（pnpm workspace）
 
 ```
@@ -17,6 +26,7 @@ ai_novel/
 ├── pnpm-workspace.yaml
 ├── package.json          # 根脚本
 ├── REQUIREMENTS.md       # 前端 UI 需求
+├── 产品文档.md           # 产品方向的最高依据（开工前必读）
 └── 讨论.md               # 后端方案讨论稿（实现 SoT，含 §16 M2 实施规范）
 ```
 
@@ -1036,3 +1046,25 @@ LLM 生成的章节派生信息盘点（本次统一梳理）：summary（标题
 - 专注模式正文居中、隐藏 AI 助手；AI 续写条并入状态栏（见上一节）
 
 验证：前端 tsc 全绿；新代码 eslint 无新增问题；浏览器实测查找 / 替换 / 撤销、粘贴、排版、字体缩进、打字机位置、滚动记忆、本地草稿恢复与清除、长章节输入延迟。
+
+## 改动影响 · 可试用版（2026-12-22，内核验证）
+
+作者写下想改什么 → 逐章读原文 → 列出要跟着改的段落（原文、理由、必须改 / 可能要改）。只读不改正文。入口：构思 → 改动影响（`/impact?work=`）；「我的小说」页可导入 TXT 旧稿。
+
+- **做法**（`apps/worker/src/services/impact-analysis.ts`）：每章梗概（缓存在 `Chapter.impactBrief/impactBriefHash`，正文没变不重写）→ 按全书梗概推演哪些事不再成立 → 带着推演逐章并行读原文。不依赖故事模型。
+- **提示词不要随手改**：`prompts/impact-builders.ts` 与 `experiments/story-model/chapread.mjs` 逐字一致。要改先在 experiments 里用没见过的题重测。`experiments/story-model/product.mjs` 可通过产品接口跑标准答案。
+- **没读成的章必须列给作者**（`output.failedChapters`），不能当成“没有影响”。
+- 结果与作者反馈（确实要改 / 不用改 / 漏掉了哪里）都存在 `AITask.output`，没有新表。写梗概用原生 SQL，避免动 `Chapter.updatedAt`。
+- 段落 = `plainText` 按换行切（`shared.splitParagraphs`），前后端和 worker 共用。
+- 导入旧稿优先沿用标题里的章号（`shared.manuscriptNumbers`），卷首 / 楔子编 0；各卷从第一章重数时改为按先后编号。
+- 顺手修复：章节列表改按卷序排（原先按卷 id 排，多卷作品会乱序）。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/works/import-manuscript` | 导入旧稿，新建作品（body 上限 40mb）|
+| POST / GET | `/works/:workId/impact` | 开始一次分析 `{ ask, chapterId?, paragraphs? }` / 历史 |
+| GET | `/impact/:id` | 状态、进度、结果 |
+| PATCH | `/impact/:id/feedback` | `{ itemId, verdict }` 或 `{ missed }` |
+| GET | `/chapters/:id/paragraphs` | 本章段落（选改哪几段用）|
+
+产品接口实测（真实模型，各跑一遍，标准答案由 AI 标注）：只给一句话时，必改处找到 96% / 100%（星陨之时两套题）、91%（12 万字长篇）；“可能要改”只有约一半。真实网文和作者还没试过。

@@ -19,6 +19,8 @@ async function bootstrap() {
   // 备份导入是整个账号的数据，单独放宽到 200mb；必须挂在全局 parser 之前，
   // 否则全局 10mb 的 parser 先读完 body 并报 413
   app.use("/api/v1/backup/import", json({ limit: "200mb" }));
+  // 导入旧稿：百万字 TXT 约 3-4mb，切成段落的 JSON 再大一些
+  app.use("/api/v1/works/import-manuscript", json({ limit: "40mb" }));
   app.use(json({ limit: "10mb" }));
   app.use(urlencoded({ extended: true, limit: "10mb" }));
   // M6.1: cookie-parser 必须在 TenantGuard 之前（Guard 要从 cookie 读 access_token）

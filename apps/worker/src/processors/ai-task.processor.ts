@@ -55,6 +55,7 @@ import {
   writePacingCheck,
 } from "../services/analyze-writer";
 import { runAnalyzeFull } from "../services/analyze-orchestrator";
+import { ImpactCancelledError, runImpactAnalysis } from "../services/impact-analysis";
 import { loadWriteContext } from "../services/write-context";
 import { createStreamThrottle } from "../services/stream-throttle";
 import { isCancelRequested, TaskCancelledError } from "../services/cancel-flag";
@@ -64,7 +65,7 @@ import { mockLLM } from "../llm/mock";
 import { OutputInvalidError, parseAndValidate } from "../llm/parse";
 import { estimateCost } from "../llm/cost";
 import { env } from "../env";
-import { ERROR_CODES, type AIErrorPayload } from "@ai-novel/shared";
+import { ERROR_CODES, type AIErrorPayload, type ImpactTaskInput } from "@ai-novel/shared";
 
 export interface AITaskJobData {
   taskId: string;
@@ -203,6 +204,12 @@ export async function processAITaskJob(job: Job<AITaskJobData>): Promise<void> {
   // M4：父任务 analyze_full / consistency_full
   if (ANALYZE_PARENT_TYPES.has(task.type)) {
     await processAnalyzeParentTask(task);
+    return;
+  }
+
+  // 改动影响：逐章直读
+  if (task.type === "impact_analysis") {
+    await processImpactTask(task);
     return;
   }
 
@@ -1020,6 +1027,33 @@ async function processAnalyzeParentTask(task: {
       taskType: t,
       error: err,
     });
+    throw e;
+  }
+}
+
+// ============================================================================
+// 改动影响（逐章直读）
+// ============================================================================
+
+async function processImpactTask(task: { id: string; input: unknown }): Promise<void> {
+  const taskId = task.id;
+  const taskType = "impact_analysis" as const;
+  await aiTaskService.markRunning(taskId);
+  await progressPublisher.publish(taskId, { type: "task_started", taskId, taskType });
+  try {
+    const { output, usage } = await runImpactAnalysis(taskId, task.input as ImpactTaskInput);
+    await aiTaskService.markSucceeded(taskId, { output, ...usage });
+    // 结果可能很大，事件里只报完成，前端按 id 取详情
+    await progressPublisher.publish(taskId, { type: "task_succeeded", taskId, taskType, output: { kind: "impact_done" } });
+  } catch (e) {
+    if (e instanceof ImpactCancelledError) {
+      await aiTaskService.markCancelled(taskId);
+      await progressPublisher.publish(taskId, { type: "task_cancelled", taskId });
+      return;
+    }
+    const err = serializeError(mapLLMError(e));
+    await aiTaskService.markFailed(taskId, err);
+    await progressPublisher.publish(taskId, { type: "task_failed", taskId, taskType, error: err });
     throw e;
   }
 }

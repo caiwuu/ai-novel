@@ -230,6 +230,15 @@ function mockBy(req: LLMChatRequest): LLMChatResult {
   else if (sys.includes("世界规则一致性检查师")) payload = MOCK_CONSISTENCY_ISSUES;
   else if (sys.includes("节奏分析师")) payload = MOCK_PACING_CHECK;
   else if (sys.includes("作品内核体检师")) payload = MOCK_CORE_CHECK;
+  // 改动影响的三步：章梗概 / 推演 / 逐章读
+  else if (sys.includes("写一章的梗概")) payload = { brief: "本章梗概（mock）。" };
+  else if (sys.includes("请根据全书梗概推演"))
+    payload = { gone: ["被改掉的那件事不再成立"], mentions: ["后文转述它的地方"], keep: ["其余照旧"] };
+  else if (sys.includes("下面给你小说的其中一章")) {
+    const user = req.messages[req.messages.length - 1]?.content ?? "";
+    const m = user.slice(user.lastIndexOf("【第")).match(/\[(\d+-\d+)\] (.{1,12})/);
+    payload = { impacts: m ? [{ paras: [m[1]], level: "direct", quote: m[2], why: "这里转述了被改掉的那件事（mock）" }] : [] };
+  }
   else if (req.responseFormat && req.responseFormat !== "text") {
     // 没有手写样例的 JSON 任务（inspire_* / continue_variants / extract_hooks /
     // suggest_scenes / timeline_check …）按请求自带的 json_schema 合成一份合法数据。

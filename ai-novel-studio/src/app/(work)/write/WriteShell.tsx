@@ -286,6 +286,42 @@ export function WriteShell() {
     };
   }, [activeChapterId, detailReloadTick]);
 
+  // ---- 3.5) ?find=原文：从「改动影响」跳回来时滚到那一段并高亮几秒
+  const queryFind = search.get("find");
+  useEffect(() => {
+    if (!queryFind || !tiptap || !activeDetail) return;
+    if (queryChapter && activeDetail.id !== queryChapter) return;
+    let clear: ReturnType<typeof setTimeout> | undefined;
+    // 等编辑器换好内容、恢复完上次的滚动位置再跳，否则会被拉回去
+    const run = () => {
+      if (tiptap.isDestroyed) return;
+      tiptap.commands.setSearchQuery(queryFind);
+      if (!tiptap.commands.searchNext()) {
+        setNotice({ kind: "info", text: "这一段的原文已经改过，没能定位到，请在本章里查找。" });
+      } else {
+        // 编辑器没有焦点时，ProseMirror 自带的滚动不生效，直接滚 DOM
+        const { node } = tiptap.view.domAtPos(tiptap.state.selection.from);
+        (node instanceof Element ? node : node.parentElement)?.scrollIntoView({ block: "center" });
+      }
+      clear = setTimeout(() => {
+        if (!tiptap.isDestroyed) tiptap.commands.setSearchQuery("");
+      }, 5000);
+    };
+    // 恢复滚动也走 rAF：排在它后面，页面在后台时也不会被拉回顶部
+    let frame = 0;
+    const jump = setTimeout(() => {
+      frame = requestAnimationFrame(run);
+    }, 400);
+    return () => {
+      clearTimeout(jump);
+      cancelAnimationFrame(frame);
+      clearTimeout(clear);
+      if (!tiptap.isDestroyed) tiptap.commands.setSearchQuery("");
+    };
+    // 只在打开这一章时跳一次；自动保存会换 detail 引用，不能因此反复把光标拉走
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queryFind, tiptap, activeDetail?.id, queryChapter]);
+
   // info 类提示是"操作已完成"的确认，看过就该消失；error 留给用户自己关
   useEffect(() => {
     if (!notice || notice.kind !== "info") return;

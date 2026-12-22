@@ -47,6 +47,7 @@ export const AI_TASK_TYPES = [
   "consistency_foreshadow",
   "pacing_check",
   "analyze_full",
+  "impact_analysis",
   // onboarding (5)
   "onboard_titles",
   "onboard_chapter1_outline",
@@ -115,6 +116,7 @@ export const AI_TASK_CATEGORIES = {
     "consistency_foreshadow",
     "pacing_check",
     "analyze_full",
+    "impact_analysis",
   ],
   onboarding: [
     "onboard_titles",

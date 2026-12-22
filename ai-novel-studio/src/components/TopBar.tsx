@@ -53,7 +53,7 @@ import {
 
 const tabs = [
   { href: "/write", label: "写作", icon: IconEdit, match: ["/write"] },
-  { href: "/compose", label: "构思", icon: IconCompose, match: ["/compose", "/characters", "/world", "/outline"] },
+  { href: "/compose", label: "构思", icon: IconCompose, match: ["/compose", "/characters", "/world", "/outline", "/impact"] },
   { href: "/analyze", label: "分析", icon: IconAnalyze, match: ["/analyze"] },
 ];
 

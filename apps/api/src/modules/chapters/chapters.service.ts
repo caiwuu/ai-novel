@@ -58,7 +58,7 @@ export class ChaptersService {
       }),
       this.prisma.chapter.findMany({
         where: { workId, deletedAt: null },
-        orderBy: [{ volumeId: "asc" }, { order: "asc" }],
+        orderBy: [{ volume: { order: "asc" } }, { order: "asc" }],
       }),
     ]);
 

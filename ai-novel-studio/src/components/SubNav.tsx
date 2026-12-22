@@ -8,6 +8,7 @@ const tabs = [
   { href: "/characters", label: "人物" },
   { href: "/world", label: "世界观" },
   { href: "/outline", label: "大纲" },
+  { href: "/impact", label: "改动影响" },
 ];
 
 export function SubNav({ hint }: { hint?: string }) {

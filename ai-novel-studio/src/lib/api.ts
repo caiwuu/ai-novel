@@ -6,6 +6,14 @@
  *   const created = await api.post<WorkSummary>("/works", { title: "..." });
  */
 import type {
+  CreateImpactInput,
+  ImpactRunDetail,
+  ImpactRunSummary,
+  ImportManuscriptInput,
+  ImportManuscriptResult,
+  UpdateImpactFeedbackInput,
+} from "@ai-novel/shared";
+import type {
   BackupImportResult,
   AITaskHistoryDetail,
   AITaskHistoryItem,
@@ -504,6 +512,20 @@ export const apiAnalyze = {
     api.post<RunChapterCheckResponse>(`/chapters/${chapterId}/check`),
   runAnalyzeFull: (workId: string) =>
     api.post<RunAnalyzeResponse>(`/works/${workId}/analyze`),
+};
+
+/** 改动影响：想改一处，看全书哪里要跟着改 */
+export const apiImpact = {
+  create: (workId: string, body: CreateImpactInput) =>
+    api.post<{ id: string }>(`/works/${workId}/impact`, body),
+  list: (workId: string) => api.get<ImpactRunSummary[]>(`/works/${workId}/impact`),
+  detail: (id: string) => api.get<ImpactRunDetail>(`/impact/${id}`),
+  feedback: (id: string, body: UpdateImpactFeedbackInput) =>
+    api.patch<ImpactRunDetail>(`/impact/${id}/feedback`, body),
+  paragraphs: (chapterId: string) =>
+    api.get<{ paragraphs: string[] }>(`/chapters/${chapterId}/paragraphs`),
+  importManuscript: (body: ImportManuscriptInput) =>
+    api.post<ImportManuscriptResult>("/works/import-manuscript", body),
 };
 
 export const apiIssues = {

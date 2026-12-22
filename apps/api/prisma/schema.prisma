@@ -273,6 +273,9 @@ model Chapter {
   beats           Json?    // [{ type: plant|resolve|climax|turn, desc }]
   // M4 §18.2：单章体检快照
   analyzedAt      DateTime?
+  // 改动影响用的本章梗概（逐章直读时给 AI 看全书脉络），正文没变就不重写
+  impactBrief     String?
+  impactBriefHash String?
   analyzedHash    String?  // chapter_check 那一刻的 contentHash；与当前 contentHash 不等就要重检
   // 乐观锁（D8 弱协作 / OT 预留）
   version         Int      @default(1)

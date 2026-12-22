@@ -65,6 +65,7 @@ const TASK_TYPE_TITLE_MAP: Record<string, string> = {
   consistency_foreshadow: "伏笔一致性",
   pacing_check: "节奏体检",
   analyze_full: "全文体检",
+  impact_analysis: "改动影响",
   // onboarding
   onboard_titles: "生成候选标题",
   onboard_chapter1_outline: "生成首章大纲",

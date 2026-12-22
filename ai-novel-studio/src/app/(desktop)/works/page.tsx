@@ -12,6 +12,7 @@ import {
   IconClose,
 } from "@/components/icons";
 import { WorkCardMenu } from "@/components/WorkCardMenu";
+import { ManuscriptImport } from "@/components/ManuscriptImport";
 import { WorkCover } from "@/components/WorkCover";
 import { apiWorks, type WorkSummary } from "@/lib/api";
 import { formatApiError } from "@/lib/format-error";
@@ -149,9 +150,10 @@ export default function WorksPage() {
                 ? `已加载 ${loaded} 部`
                 : `共 ${loaded} 部`}
         </span>
+        <ManuscriptImport />
         <Link
           href="/works/new"
-          className="ml-auto flex items-center gap-1.5 h-9 px-4 rounded-lg bg-brand hover:bg-brand-strong text-white text-[13px] font-medium shadow-sm transition-colors"
+          className="ml-2 flex items-center gap-1.5 h-9 px-4 rounded-lg bg-brand hover:bg-brand-strong text-white text-[13px] font-medium shadow-sm transition-colors"
         >
           <IconPlus width={14} height={14} />
           新建小说

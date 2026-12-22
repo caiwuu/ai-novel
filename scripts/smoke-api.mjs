@@ -238,6 +238,39 @@ const LONG = "苏离站在荒寺门口，夜风吹动残破的经幡。燕未央
   await call("GET", "/search?q=");
   const bk = await fetch(`${B}/backup/export`); check(bk.status === 200, "backup export " + bk.status);
 
+  // --- 导入旧稿 + 改动影响
+  const imp = await call("POST", "/works/import-manuscript", { title: "冒烟旧稿", chapters: [
+    { volume: "第一卷", title: "第一章 雨夜", paragraphs: ["老周数了一遍。", "一共十六具。"] },
+    { volume: "第一卷", title: "第二章 对账", paragraphs: ["他想起老周说的十六具。"] },
+    { volume: "第二卷", title: "第三章 天亮", paragraphs: ["天亮了。"] },
+  ] });
+  const impWork = imp.json?.workId;
+  check(imp.json?.chapterCount === 3 && imp.json?.volumeCount === 2, "import counts " + JSON.stringify(imp.json));
+  await call("POST", "/works/import-manuscript", { title: "空", chapters: [{ volume: "", title: "一", paragraphs: ["  "] }] }, 400, "import blank rejected");
+  const impCh = (await call("GET", `/works/${impWork}/chapters`)).json?.chapters ?? [];
+  check(impCh.length === 3 && impCh.every((c) => c.wordCount > 0), "import chapters");
+  const impParas = await call("GET", `/chapters/${impCh[0]?.id}/paragraphs`);
+  check(impParas.json?.paragraphs?.[1] === "一共十六具。", "import paragraphs");
+  await call("POST", `/works/${impWork}/impact`, { ask: "短" }, 400, "impact ask too short");
+  await call("POST", `/works/${impWork}/impact`, { ask: "老周没有数尸体", chapterId: impCh[0]?.id, paragraphs: [9] }, 400, "impact bad paragraph");
+  await call("POST", `/works/${impWork}/impact`, { ask: "老周没有数尸体", chapterId: ch1 }, 404, "impact chapter of another work");
+  const ir = await call("POST", `/works/${impWork}/impact`, { ask: "老周没有数出十六具", chapterId: impCh[0]?.id, paragraphs: [0, 1] });
+  await expectTaskOk(ir.json?.id, "impact_analysis");
+  const ird = (await call("GET", `/impact/${ir.json?.id}`)).json;
+  check(ird?.output?.chapterCount === 3 && ird?.output?.failedChapters?.length === 0, "impact output");
+  // mock 对每章都报第一段；第一章报的正是被改的那段，应当被去掉
+  check(ird?.output?.items?.length === 2 && ird?.directCount === 2, "impact items " + ird?.output?.items?.length);
+  const fbs = await Promise.all((ird?.output?.items ?? []).map((i, k) => call("PATCH", `/impact/${ir.json.id}/feedback`, { itemId: i.id, verdict: k ? "no" : "yes" })));
+  check(fbs.length === 2, "impact feedback");
+  await call("PATCH", `/impact/${ir.json?.id}/feedback`, { missed: "第二章" });
+  await call("PATCH", `/impact/${ir.json?.id}/feedback`, { itemId: "nope", verdict: "yes" }, 400, "impact feedback unknown item");
+  const irl = (await call("GET", `/works/${impWork}/impact`)).json;
+  const fin = (await call("GET", `/impact/${ir.json?.id}`)).json?.output?.feedback;
+  check(irl?.length === 1 && Object.keys(fin?.verdicts ?? {}).length === 2 && fin?.missed === "第二章", "impact feedback persisted " + JSON.stringify(fin));
+  await call("GET", "/impact/t_nope", undefined, 404, "impact 404");
+  await call("DELETE", `/works/${impWork}`);
+  await call("DELETE", `/works/${impWork}?hard=true`, undefined, [200], "purge imported work");
+
   // --- auth in single mode
   await call("POST", "/auth/register", { email: "a@b.c", password: "x" }, [503, 400], "register in single mode");
   await call("GET", "/auth/oauth/google", undefined, [302, 200, 503, 400, 404], "oauth in single");

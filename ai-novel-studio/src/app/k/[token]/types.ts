@@ -260,6 +260,7 @@ export const TASK_LABELS: Record<string, string> = {
   stuck_suggestions: "我卡住了建议",
   chapter_check: "单章体检",
   analyze_full: "全书体检",
+  impact_analysis: "改动影响",
   consistency_character: "人物一致性检查",
   consistency_world_rule: "世界观规则检查",
   pacing_check: "节奏诊断",

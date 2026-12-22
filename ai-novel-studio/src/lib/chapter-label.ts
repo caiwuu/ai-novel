@@ -30,6 +30,8 @@ export function chapterLabel(
   const head = `第${number}章`;
   let body = chapterTitleBody(title ?? "");
   if (!body || body === head) return head;
+  // 导入稿的卷首 / 楔子编为 0，显示「第0章」反而让人困惑
+  if (number === 0) return body;
   if (opts.maxTitle && body.length > opts.maxTitle) {
     body = body.slice(0, opts.maxTitle) + "…";
   }
