@@ -148,6 +148,7 @@ interface Props {
   /** 专注模式状态（仅用于工具栏按钮高亮） */
   /** 第 1 场标题（多场或已命名时在正文顶部展示同款分隔标头） */
   firstSceneTitle?: string | null;
+  onDeleteFirstScene?: () => void;
   focusMode?: boolean;
   /** 切换专注模式（点工具栏右侧的 ⤢ 按钮触发） */
   onToggleFocusMode?: () => void;
@@ -170,6 +171,7 @@ export default function ChapterEditor({
   onCollectSelection,
   onSelectionChars,
   firstSceneTitle,
+  onDeleteFirstScene,
   focusMode,
   onToggleFocusMode,
   docEpoch,
@@ -576,6 +578,17 @@ export default function ChapterEditor({
             >
               <span className="an-scene-break__line" />
               <span className="an-scene-break__label">{firstSceneTitle}</span>
+              {onDeleteFirstScene && (
+                <button
+                  type="button"
+                  onClick={onDeleteFirstScene}
+                  title="删除这一场的信息（正文不受影响）"
+                  aria-label="删除第 1 场"
+                  className="-ml-1 w-4 h-4 grid place-items-center rounded text-[12px] leading-none text-text-mute hover:text-danger hover:bg-bg"
+                >
+                  ×
+                </button>
+              )}
               <span className="an-scene-break__line" />
             </div>
           )}

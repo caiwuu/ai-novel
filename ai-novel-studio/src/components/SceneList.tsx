@@ -23,6 +23,12 @@ import { waitForTask } from "@/lib/ai-task-wait";
 import { formatApiError } from "@/lib/format-error";
 import { Select } from "./ui/select";
 
+/** 前导场（章内第一个分隔符之前）的 id，与后端 leadSceneId() 一致 */
+export const leadSceneIdOf = (chapterId: string) => `${chapterId}__lead`;
+
+export const sceneHasInfo = (s: SceneSummary) =>
+  Boolean(s.title || s.location || s.storyTime || s.povCharacterId || s.goal || s.outcome);
+
 export function SceneList({
   chapterId,
   workId,
@@ -32,6 +38,8 @@ export function SceneList({
   epoch,
   onJumpToScene,
   onApplySceneSplits,
+  onDeleteScene,
+  onSceneUpdated,
 }: {
   chapterId?: string;
   workId?: string;
@@ -41,6 +49,10 @@ export function SceneList({
   onApplySceneSplits?: (
     splits: SceneSplitProposal[],
   ) => Promise<{ inserted: number; missed: number }>;
+  /** 请求删除一场（由外层弹确认） */
+  onDeleteScene?: (scene: SceneSummary) => void;
+  /** 场景信息改过：正文顶部的第 1 场标题要跟着变 */
+  onSceneUpdated?: () => void;
 }) {
   const [scenes, setScenes] = useState<SceneSummary[] | null>(null);
   const [chars, setChars] = useState<CharacterSummary[]>([]);
@@ -79,6 +91,7 @@ export function SceneList({
   const patch = async (id: string, body: Parameters<typeof apiScenes.update>[1]) => {
     const updated = await apiScenes.update(id, body);
     setScenes((cur) => cur?.map((s) => (s.id === updated.id ? updated : s)) ?? cur);
+    onSceneUpdated?.();
   };
 
   if (!chapterId) return null;
@@ -188,10 +201,23 @@ export function SceneList({
                 >
                   {open ? "收起" : "编辑"}
                 </button>
+                {/* 第 1 场没有分隔符，什么信息都没填时没有东西可删 */}
+                {onDeleteScene && (s.id !== leadSceneIdOf(s.chapterId) || sceneHasInfo(s)) && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteScene(s)}
+                    title="删除这一场（正文保留）"
+                    className="shrink-0 -ml-1 text-[10.5px] px-1.5 py-0.5 rounded border border-border text-text-mute hover:text-danger hover:border-danger transition-colors"
+                  >
+                    删除
+                  </button>
+                )}
               </div>
 
               {open && (
                 <SceneMetaForm
+                  // 信息在别处被清空后表单要跟着换，否则一点保存又写回去
+                  key={[s.title, s.location, s.storyTime, s.povCharacterId, s.goal].join("\u0000")}
                   scene={s}
                   characters={chars}
                   onSave={(body) => patch(s.id, body)}

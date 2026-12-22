@@ -41,6 +41,7 @@ import {
   type ConsistencyIssueDTO,
   type IssueLevel,
   type SceneSplitProposal,
+  type SceneSummary,
   type WorldEntrySummary,
   type WriteContextDTO,
 } from "@/lib/api";
@@ -62,6 +63,8 @@ interface RightPanelProps {
   ) => Promise<{ inserted: number; missed: number }>;
   /** 正文里场景分隔增删后的信号：+1 时场景列表重拉 */
   sceneEpoch?: number;
+  onDeleteScene?: (scene: SceneSummary) => void;
+  onSceneUpdated?: () => void;
   /**
    * 光标所在的场景 id。由编辑器按文档实时算，不用 context 接口那个值——
    * 那个请求不带光标位置，服务端只能按章末算，高亮会永远钉在最后一场。
@@ -92,6 +95,8 @@ export function RightPanel({
   onInsertText,
   onJumpToScene,
   onApplySceneSplits,
+  onDeleteScene,
+  onSceneUpdated,
   sceneEpoch,
   currentSceneId,
   contextEpoch,
@@ -154,6 +159,8 @@ export function RightPanel({
           onInsertText={onInsertText}
           onJumpToScene={onJumpToScene}
           onApplySceneSplits={onApplySceneSplits}
+          onDeleteScene={onDeleteScene}
+          onSceneUpdated={onSceneUpdated}
           sceneEpoch={sceneEpoch}
           currentSceneId={currentSceneId}
           context={context}
@@ -359,6 +366,8 @@ function ContextTabContent({
   onInsertText,
   onJumpToScene,
   onApplySceneSplits,
+  onDeleteScene,
+  onSceneUpdated,
   sceneEpoch,
   currentSceneId,
   context,
@@ -372,6 +381,8 @@ function ContextTabContent({
     splits: SceneSplitProposal[],
   ) => Promise<{ inserted: number; missed: number }>;
   sceneEpoch?: number;
+  onDeleteScene?: (scene: SceneSummary) => void;
+  onSceneUpdated?: () => void;
   currentSceneId?: string | null;
   context: WriteContextState;
 }) {
@@ -502,6 +513,8 @@ function ContextTabContent({
             epoch={sceneEpoch}
             onJumpToScene={onJumpToScene}
             onApplySceneSplits={onApplySceneSplits}
+            onDeleteScene={onDeleteScene}
+            onSceneUpdated={onSceneUpdated}
           />
         </Section>
 

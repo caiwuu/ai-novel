@@ -24,6 +24,7 @@ import {
   type ChapterSummary,
   type ProseMirrorDoc,
   type SceneSplitProposal,
+  type SceneSummary,
   type VolumeSummary,
   type WorkSummary,
 } from "@/lib/api";
@@ -33,6 +34,8 @@ import {
 } from "@/components/VolumeDialogs";
 import { RevisionsDialog } from "@/components/RevisionsDialog";
 import { formatApiError } from "@/lib/format-error";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { leadSceneIdOf, sceneHasInfo } from "@/components/SceneList";
 import { useUnsavedGuard } from "@/lib/hooks/useUnsavedGuard";
 import {
   clearLocalDraft,
@@ -872,6 +875,15 @@ export function WriteShell() {
   const [sceneEpoch, setSceneEpoch] = useState(0);
   // 第 1 场标头：多场或第 1 场有标题时在正文顶部展示同款 an-scene-break，避免视觉上像第 1 场漏插
   const [firstSceneTitle, setFirstSceneTitle] = useState<string | null>(null);
+  const [firstScene, setFirstScene] = useState<SceneSummary | null>(null);
+  // 等作者确认删除的场景
+  const [deletingScene, setDeletingScene] = useState<SceneSummary | null>(null);
+
+  // 切章后先清空：旧章第 1 场的删除按钮不能留在新章上
+  useEffect(() => {
+    setFirstScene(null);
+    setDeletingScene(null);
+  }, [activeChapterId]);
 
   useEffect(() => {
     if (!activeChapterId) {
@@ -884,6 +896,7 @@ export function WriteShell() {
       .then((list) => {
         if (!alive) return;
         const first = list[0];
+        setFirstScene(first ?? null);
         if (list.length > 1 || first?.title) {
           setFirstSceneTitle(first?.title?.trim() || "第 1 场");
         } else {
@@ -925,6 +938,58 @@ export function WriteShell() {
         .run();
     },
     [tiptap],
+  );
+
+  /**
+   * 删除一场（正文一个字都不删）。
+   * - 后面的场：删掉正文里的分隔符，内容并入上一场，场景信息随保存一起消失。
+   * - 第 1 场：它没有分隔符，标题 / 地点 / 目标单独存着，删正文删不到，只能清空这些信息。
+   */
+  const deleteScene = useCallback(
+    async (scene: SceneSummary) => {
+      setDeletingScene(null);
+      try {
+        if (scene.id === leadSceneIdOf(scene.chapterId)) {
+          await apiScenes.update(scene.id, {
+            title: null,
+            location: null,
+            storyTime: null,
+            povCharacterId: null,
+            goal: null,
+            outcome: null,
+          });
+        } else {
+          const ed = tiptap;
+          if (!ed || detailRef.current?.id !== scene.chapterId) return;
+          let range: { from: number; to: number } | null = null;
+          ed.state.doc.descendants((node, pos) => {
+            if (node.type.name === "sceneBreak" && node.attrs?.sceneId === scene.id) {
+              range = { from: pos, to: pos + node.nodeSize };
+            }
+            return range === null;
+          });
+          if (range) {
+            ed.commands.deleteRange(range);
+            pendingDocRef.current = {
+              chapterId: scene.chapterId,
+              doc: ed.getJSON() as ProseMirrorDoc,
+            };
+          }
+          await flushPending();
+          // 后端在保存之后异步切场，等这一场真的没了再刷新列表
+          for (let i = 0; i < 10; i++) {
+            const list = await apiScenes.listByChapter(scene.chapterId);
+            if (!list.some((s) => s.id === scene.id)) break;
+            await new Promise((r) => setTimeout(r, 300));
+          }
+        }
+        setSceneEpoch((n) => n + 1);
+        setContextEpoch((n) => n + 1);
+      } catch (e) {
+        setNotice({ kind: "error", text: formatApiError(e, { fallback: "场景没有删掉，请重试" }) });
+      }
+    },
+    [tiptap, flushPending],
   );
 
   /**
@@ -1331,6 +1396,9 @@ export function WriteShell() {
           onCurrentSceneChange={setCurrentSceneId}
           onOpenRevisions={() => setRevisionsOpen(true)}
           firstSceneTitle={firstSceneTitle}
+          onDeleteFirstScene={
+            firstScene && sceneHasInfo(firstScene) ? () => setDeletingScene(firstScene) : undefined
+          }
           docEpoch={docEpoch}
           focusMode={focusMode}
           onToggleFocusMode={toggleFocusMode}
@@ -1359,9 +1427,26 @@ export function WriteShell() {
           onApplyGoal={handleSaveGoal}
           onJumpToScene={jumpToScene}
           onApplySceneSplits={applySceneSplits}
+          onDeleteScene={setDeletingScene}
+          onSceneUpdated={() => setSceneEpoch((n) => n + 1)}
           onInsertText={(text) => {
             tiptap?.chain().focus().insertContent(text).run();
           }}
+        />
+      )}
+
+      {deletingScene && (
+        <ConfirmDialog
+          title={`删除场景「${deletingScene.title || "未命名"}」？`}
+          description={
+            deletingScene.id === leadSceneIdOf(deletingScene.chapterId)
+              ? "会清空这一场的标题、地点、时间、视角和目标，不能撤销。正文不受影响。"
+              : "这一场的分隔符和场景信息会被删掉，正文保留，并入上一场。"
+          }
+          confirmText="删除"
+          tone="danger"
+          onConfirm={() => void deleteScene(deletingScene)}
+          onCancel={() => setDeletingScene(null)}
         />
       )}
 
